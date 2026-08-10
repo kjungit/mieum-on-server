@@ -16,9 +16,24 @@
 
 ```text
 mieum-on-server/
-├── ...
+├── mieum_on_기획서_v1.md          서비스 방향/원칙/로드맵 (기획)
+├── mieum_on_기능정의서_v2.md       기능 상세 (P0/P1/P2)
+├── mieum_on_erd_v1.md             데이터 모델 (ERD)
+├── src/main/java/org/example/mieumonserver/
+│   ├── global/                    설정, 예외처리, 공통 응답 등 (CLAUDE.md 있음)
+│   └── domain/                    도메인별 패키지 (CLAUDE.md 있음)
+│       ├── user/                  회원 (CLAUDE.md)
+│       ├── child/                 아이 프로필 (CLAUDE.md)
+│       ├── product/               제품 (CLAUDE.md)
+│       ├── ingredient/            성분/분석규칙/근거 (CLAUDE.md)
+│       ├── ocr/                   원재료 촬영 (CLAUDE.md)
+│       ├── analysis/              분석 엔진/AI 설명 (CLAUDE.md)
+│       └── activity/              즐겨찾기/최근본제품/섭취기록, P1~P2 (CLAUDE.md)
+├── src/test/java/org/example/mieumonserver/CLAUDE.md   테스트 컨벤션
 └── CLAUDE.md
 ```
+
+각 도메인 디렉토리의 `CLAUDE.md`에는 해당 도메인이 다루는 ERD 테이블, 확정된 기획 결정 사항, 아직 미정인 부분이 정리되어 있다. 해당 디렉토리에서 작업할 때는 그 내용을 먼저 확인한다.
 
 프론트엔드 프로젝트는 별도의 Git repository이며 `mieum-on-server`와 같은 상위 디렉터리에 위치한다.
 

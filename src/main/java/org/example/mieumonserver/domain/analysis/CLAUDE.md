@@ -1,0 +1,30 @@
+# domain/analysis
+
+식품 분석 엔진 + AI 설명 도메인. 서비스의 핵심 기능이다 (`mieum_on_기획서_v1.md` 3장). ERD v1 2장의 `AI_EXPLANATIONS`와, `domain/child`/`domain/product`/`domain/ingredient` 데이터를 조합하는 분석 로직을 다룬다.
+
+## 핵심 원칙 — 반드시 지킬 것
+
+```text
+제품 데이터 + 아이 프로필 → 규칙 기반 분석(domain/ingredient의 INGREDIENT_RULES) → 구조화된 분석 결과 → AI 설명
+```
+
+- **AI에게 판정을 맡기지 않는다.** 알레르기/연령/영양/주의성분 판정은 전부 `INGREDIENT_RULES` 기반 규칙 평가로 결정한다. AI(외부 LLM 호출)는 이미 결정된 구조화된 결과를 사람이 이해하기 쉬운 문장으로 바꾸는 역할만 한다.
+- 구조화된 분석 결과는 최소한 아래와 같은 형태의 flag 조합으로 만든다 (예시, 최종 필드는 구현 시 확정):
+  ```json
+  { "ageWarning": true, "allergyWarning": true, "highSodium": false, "sugarIncluded": true }
+  ```
+
+## 테이블
+
+- **AI_EXPLANATIONS**: `id`, `product_id`(FK), `analysis_hash`(UK), `explanation_text`, `created_at`
+
+## 결정된 사항
+
+- **AI 캐시 키** (`mieum_on_기획서_v1.md` §11.1 이슈#9): `analysis_hash` = `product_id` + 구조화된 분석 결과 조합의 해시. 같은 제품이라도 아이의 알레르기/연령 조건이 달라 분석 결과 조합이 다르면 별도 캐시 항목이 된다. AI를 호출하기 전에 항상 이 캐시를 먼저 조회하고, 있으면 재사용한다 (기획서 원칙: "AI 결과는 저장/재사용해 불필요한 API 비용을 줄인다").
+- **면책 문구**: 분석 결과를 사용자에게 보여줄 때는 짧은 면책 문구를 함께 노출한다. 정식 문구는 `mieum_on_기획서_v1.md` §11.4 초안을 따르되, 법률 검토 전 문구이므로 하드코딩된 상수로 관리해 나중에 한 곳에서 바꿀 수 있게 한다.
+
+## 컨벤션
+
+- 이 도메인은 `child`/`product`/`ingredient` 세 도메인의 데이터를 모두 참조하는 유일한 곳이다. 의존이 몰리는 지점이므로, 각 도메인의 Repository를 직접 여러 곳에서 호출하지 말고 이 도메인의 Service 계층에서 한 번에 조합한다.
+- 규칙 평가 로직(연령/알레르기/나트륨/당류 등 개별 판정)은 각각 테스트 가능한 단위로 쪼갠다 — 하나의 거대한 메서드에 모든 판정을 몰아넣지 않는다.
+- 분석 로직은 서비스 핵심 비즈니스 로직이므로 루트 `CLAUDE.md` 기준 테스트 최우선 대상이다. 경계값(임계치 근처, `UNKNOWN` 알레르기 상태, 매칭 실패 원재료 포함 등)을 반드시 테스트한다.
