@@ -10,7 +10,7 @@
 
 ## 결정된 사항
 
-- **바코드 없는 제품** (`mieum_on_기획서_v1.md` §11.1 이슈#7): `barcode`는 nullable로 두고, 값이 없으면 `(name, manufacturer)` 조합으로 유니크 식별한다. DB 제약을 `barcode`가 not null일 때만 유니크가 걸리도록 설계해야 한다 (partial unique index 또는 애플리케이션 레벨 검증) — 일반 `@Column(unique = true)`만으로는 барcode가 여러 개 null일 때 유니크 제약에 걸릴 수 있으니 주의.
+- **바코드 없는 제품** (`mieum_on_기획서_v1.md` §11.1 이슈#7): `barcode`는 nullable + `@Column(unique = true)`로 둔다. Postgres의 UNIQUE 제약은 표준 SQL대로 NULL을 서로 다른 값으로 취급하므로 barcode가 없는(NULL) 제품이 여러 개 있어도 제약에 걸리지 않는다 — 별도 partial unique index가 필요 없다. barcode가 없는 제품은 `(name, manufacturer)` 조합으로 애플리케이션 레벨에서 식별/중복 검사한다(DB 유니크 제약은 걸지 않음 — 동일 제조사의 다른 맛/용량 제품이 실제로 같은 name+manufacturer를 가질 수 있어 하드 제약으로 걸면 오탐 가능성이 있다).
 - **데이터 출처 구분**: `source`/`external_id`로 자체 등록 제품과 식약처 API로 캐싱한 제품을 구분한다. 식약처 API로 조회한 제품은 재조회를 위해 `external_id`(API 원본 ID)를 반드시 저장한다.
 
 ## 아직 미정 — 확인 후 채울 것
