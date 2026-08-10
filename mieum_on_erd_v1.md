@@ -39,7 +39,6 @@ erDiagram
         bigint user_id FK
         varchar name
         date birth_date
-        varchar gender "(신규) 기능정의서 4.1에는 있으나 서비스개요 데이터구성에는 누락"
         timestamp created_at
         timestamp updated_at
     }

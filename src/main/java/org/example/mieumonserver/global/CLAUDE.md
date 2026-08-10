@@ -14,15 +14,15 @@ global/
 
 ## 규칙
 
-- **BaseEntity**: `created_at`/`updated_at`을 갖는 테이블(`USERS`, `CHILDREN`, `PRODUCTS`, `INGREDIENTS` 등 ERD 대부분의 테이블)은 `@MappedSuperclass` 형태의 공통 상위 클래스를 상속해서 중복 선언하지 않는다.
+- **BaseEntity / BaseCreatedAtEntity**: `common/BaseEntity`(`created_at`+`updated_at` 둘 다 있는 테이블용)와 `common/BaseCreatedAtEntity`(`created_at`만 있는 테이블용)를 상속해서 중복 선언하지 않는다. 둘 다 `@EnableJpaAuditing`(`config/JpaAuditingConfig`)에 의존하므로 이 설정 클래스를 지우지 않는다. `updated_at`만 있는 테이블(`CHILD_ALLERGIES`)처럼 두 base 클래스 어디에도 안 맞는 경우는 해당 Entity에 직접 `@LastModifiedDate` 필드 + `@EntityListeners(AuditingEntityListener.class)`를 붙인다.
 - **예외 응답**: 프로젝트 전역에서 동일한 에러 응답 구조(`ErrorCode` + `ErrorResponse`)를 쓴다. 도메인 서비스에서 즉흥적으로 다른 형태의 에러를 응답하지 않는다.
 - **security**: 현재 MVP는 일반 회원가입/이메일-비밀번호 로그인만 대상이다. 소셜 로그인(카카오/네이버/구글) 관련 코드는 지금 단계에서 미리 만들지 않는다 — `mieum_on_기획서_v1.md` §11.1 이슈#1에 정책(이메일 기준 자동 병합)만 정해져 있고 실제 구현은 Phase 2~3.
 - 비밀번호는 반드시 해시(BCrypt 등)로 저장하고, 어떤 로그에도 access token/refresh token/password 원문을 출력하지 않는다 (루트 `CLAUDE.md` Security 규칙).
 
-## build.gradle 관련 TODO
+## build.gradle / 실행 환경
 
-JPA 작업을 시작하기 전에 아래 의존성이 `build.gradle`에 필요하다. 아직 추가되어 있지 않으니 Entity 작성 착수 시점에 함께 추가한다.
+`spring-boot-starter-data-jpa`, PostgreSQL 드라이버, `spring-boot-starter-validation`, Lombok을 추가해뒀다. 테스트는 H2(`testRuntimeOnly`)로 컨텍스트를 띄운다 (`src/test/resources/application.yaml`).
 
-- `spring-boot-starter-data-jpa`
-- DB 드라이버 (PostgreSQL — `mieum_on_기획서_v1.md` 5장 기술스택 참고)
-- `spring-boot-starter-validation` (Request DTO 검증용)
+- `src/main/resources/application.yaml`의 `spring.datasource`는 `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` 환경변수를 읽는다. 실제 값은 `.env`/배포 환경에만 두고 커밋하지 않는다.
+- `spring.jpa.hibernate.ddl-auto: validate`로 안전하게 잡아뒀다 — Hibernate가 스키마를 자동으로 바꾸지 않는다. 실제 DB에는 마이그레이션 도구(Flyway/Liquibase 등)로 스키마를 만들어야 한다. **아직 마이그레이션 도구는 도입되어 있지 않다 — Entity를 실제 DB에 반영하기 전에 결정해야 한다.**
+- `spring.jpa.open-in-view: false` — 트랜잭션 밖(뷰/직렬화 시점)에서 지연 로딩이 일어나지 않게 막아둔 것. 지연 로딩이 필요한 데이터는 Service 트랜잭션 안에서 미리 조회해서 DTO로 변환한다.
