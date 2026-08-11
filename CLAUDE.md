@@ -210,6 +210,10 @@ main merge
 
 프로젝트에 정의된 실제 Gradle task와 설정을 우선한다.
 
+### CI
+
+`dev`/`main`으로의 PR과 push에서 `.github/workflows/ci.yml`이 PostgreSQL 서비스 컨테이너를 띄우고 `./gradlew build`(컴파일+테스트)를 실행한다. PR에는 Jacoco 커버리지 코멘트가 자동으로 달리지만, 커버리지 임계치(`jacocoTestCoverageVerification`, 현재 60%)는 아직 `check`에 연결하지 않아 빌드를 막지는 않는다 — 실질적인 테스트가 쌓이면 `build.gradle`의 해당 줄 주석을 해제해 활성화한다.
+
 ## Working Process (작업 방식)
 Claude는 코드를 수정하기 전에 다음 순서로 작업한다.
 

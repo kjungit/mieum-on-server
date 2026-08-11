@@ -1,5 +1,6 @@
 plugins {
     id 'java'
+    id 'jacoco'
     id 'org.springframework.boot' version '4.1.0'
     id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -36,4 +37,28 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    finalizedBy tasks.jacocoTestReport
 }
+
+tasks.jacocoTestReport {
+    dependsOn tasks.test
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+// 커버리지가 낮으면 빌드를 실패시키는 게이트. 지금은 실질적인 테스트가 거의 없어
+// check에 연결하면 모든 PR이 실패하므로, 의미 있는 테스트가 쌓이기 전까지는
+// tasks.check에 묶지 않고 task만 정의해둔다. 활성화하려면 아래 줄의 주석을 해제한다.
+tasks.jacocoTestCoverageVerification {
+    dependsOn tasks.test
+    violationRules {
+        rule {
+            limit {
+                minimum = 0.60
+            }
+        }
+    }
+}
+// tasks.check.dependsOn tasks.jacocoTestCoverageVerification
