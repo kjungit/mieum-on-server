@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+  pull-requests: write
+  checks: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    # 테스트 자체는 src/test/resources/application.yaml 기준 H2로 돈다. 여기서는 그 위에
+    # 환경변수로 datasource를 덮어써서 실제 PostgreSQL에 붙여 검증한다 (Spring Boot 프로퍼티
+    # 우선순위상 OS 환경변수가 application.yaml보다 우선한다).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: mieumon
+          POSTGRES_USER: mieumon
+          POSTGRES_PASSWORD: mieumon
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U mieumon"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and test
+        run: ./gradlew build
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/mieumon
+          SPRING_DATASOURCE_USERNAME: mieumon
+          SPRING_DATASOURCE_PASSWORD: mieumon
+          SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+
+      - name: Comment coverage on PR
+        if: github.event_name == 'pull_request'
+        uses: madrapps/jacoco-report@v1.7
+        with:
+          paths: build/reports/jacoco/test/jacocoTestReport.xml
+          token: ${{ secrets.GITHUB_TOKEN }}
+          title: Jacoco 커버리지 리포트
+          update-comment: true
+          # 임계치 강제는 보류 상태 — 지금은 코멘트로만 보여주고 실패시키지 않는다.
+          min-coverage-overall: 0
+          min-coverage-changed-files: 0
+
+      - name: Upload jacoco html report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: build/reports/jacoco/test/html
