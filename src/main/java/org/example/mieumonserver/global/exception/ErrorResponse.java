@@ -15,20 +15,28 @@ public class ErrorResponse {
     private final List<ValidationError> errors;
     private final LocalDateTime timestamp;
 
-    private ErrorResponse(ErrorCode errorCode, List<ValidationError> errors) {
+    private ErrorResponse(ErrorCode errorCode, String message, List<ValidationError> errors) {
         this.status = errorCode.getStatus().value();
         this.code = errorCode.getCode();
-        this.message = errorCode.getMessage();
+        this.message = message;
         this.errors = errors;
         this.timestamp = LocalDateTime.now();
     }
 
     public static ErrorResponse of(ErrorCode errorCode) {
-        return new ErrorResponse(errorCode, List.of());
+        return new ErrorResponse(errorCode, errorCode.getMessage(), List.of());
+    }
+
+    /**
+     * {@link BusinessException}이 담고 있는 커스텀 메시지(예: "아이를 찾을 수 없습니다.")를
+     * 그대로 응답에 실어준다 — {@link ErrorCode}의 일반 메시지로 덮어쓰지 않는다.
+     */
+    public static ErrorResponse of(BusinessException exception) {
+        return new ErrorResponse(exception.getErrorCode(), exception.getMessage(), List.of());
     }
 
     public static ErrorResponse of(ErrorCode errorCode, BindingResult bindingResult) {
-        return new ErrorResponse(errorCode, ValidationError.of(bindingResult));
+        return new ErrorResponse(errorCode, errorCode.getMessage(), ValidationError.of(bindingResult));
     }
 
     public record ValidationError(String field, String value, String reason) {

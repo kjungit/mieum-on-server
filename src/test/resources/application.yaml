@@ -14,3 +14,7 @@ jwt:
   secret: test-only-jwt-secret-key-not-used-in-production-0123456789
   access-token-expiration-ms: 3600000
   refresh-token-expiration-ms: 1209600000
+
+app:
+  storage:
+    local-dir: build/test-uploads
