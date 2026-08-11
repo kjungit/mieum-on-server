@@ -45,7 +45,9 @@ public class Ingredient extends BaseCreatedAtEntity {
         this.description = description;
     }
 
-    public void updateDescription(String description) {
+    public void update(String name, IngredientType type, String description) {
+        this.name = name;
+        this.type = type;
         this.description = description;
     }
 }
