@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface IngredientRuleRepository extends JpaRepository<IngredientRule, Long> {
 
     List<IngredientRule> findAllByIngredient(Ingredient ingredient);
+
+    List<IngredientRule> findAllByIngredient_IdIn(List<Long> ingredientIds);
 }
