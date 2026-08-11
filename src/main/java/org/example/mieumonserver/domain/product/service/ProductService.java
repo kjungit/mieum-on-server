@@ -72,6 +72,12 @@ public class ProductService {
         return products.stream().map(ProductSummaryResponse::from).toList();
     }
 
+    public List<ProductSummaryResponse> getSummaries(List<Long> productIds) {
+        return productRepository.findAllById(productIds).stream()
+                .map(ProductSummaryResponse::from)
+                .toList();
+    }
+
     public ProductDetailResponse getDetail(Long productId) {
         Product product = getProduct(productId);
 
