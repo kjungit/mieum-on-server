@@ -14,7 +14,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException e) {
         log.warn("BusinessException: {}", e.getMessage());
-        ErrorResponse response = ErrorResponse.of(e.getErrorCode());
+        ErrorResponse response = ErrorResponse.of(e);
         return ResponseEntity.status(e.getErrorCode().getStatus()).body(response);
     }
 

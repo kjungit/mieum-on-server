@@ -9,7 +9,9 @@ global/
 ├── config/       JPA, Swagger/OpenAPI, CORS 등 설정 클래스
 ├── exception/    GlobalExceptionHandler(@RestControllerAdvice), 커스텀 예외, ErrorCode, ErrorResponse
 ├── common/       BaseEntity, 공통 API 응답 래퍼, 공통 유틸
-└── security/     인증/인가 (MVP 범위 밖 — 실제 로그인 구현 시점에 추가)
+├── security/     인증/인가 (JWT)
+├── storage/      ImageStorage 추상화 — 로컬 개발용 LocalFileImageStorage, 운영 구현체(S3 등)는 나중에 교체
+└── ocr/          OcrClient 추상화 — 벤더(CLOVA OCR/Google Vision) 미정이라 NotConfiguredOcrClient만 존재
 ```
 
 ## 규칙
