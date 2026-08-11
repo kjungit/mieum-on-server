@@ -1,0 +1,181 @@
+package org.example.mieumonserver.domain.analysis.service;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.example.mieumonserver.domain.analysis.AnalysisDisclaimer;
+import org.example.mieumonserver.domain.analysis.dto.response.AgeAnalysisResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.AllergyFindingResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.CautionFindingResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.EvidenceResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.IngredientAgeFindingResponse;
+import org.example.mieumonserver.domain.child.dto.response.ChildAllergyResponse;
+import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
+import org.example.mieumonserver.domain.child.entity.AllergyStatus;
+import org.example.mieumonserver.domain.child.service.ChildAllergyService;
+import org.example.mieumonserver.domain.child.service.ChildService;
+import org.example.mieumonserver.domain.ingredient.entity.IngredientRule;
+import org.example.mieumonserver.domain.ingredient.entity.RuleType;
+import org.example.mieumonserver.domain.ingredient.entity.Severity;
+import org.example.mieumonserver.domain.ingredient.repository.AnalysisEvidenceRepository;
+import org.example.mieumonserver.domain.ingredient.repository.IngredientRuleRepository;
+import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
+import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
+import org.example.mieumonserver.domain.product.service.ProductService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * child/ingredient/product 세 도메인을 조합하는 유일한 지점 — 각 도메인 Repository를 여기저기서
+ * 직접 호출하지 않고 이미 공개된 다른 도메인 Service 메서드를 조합한다 (domain/analysis/CLAUDE.md).
+ */
+@Service
+@Transactional(readOnly = true)
+public class AnalysisService {
+
+    private static final Set<RuleType> CAUTION_RULE_TYPES =
+            EnumSet.of(RuleType.SODIUM, RuleType.SUGAR, RuleType.CAFFEINE, RuleType.ADDITIVE);
+
+    private final ChildService childService;
+    private final ChildAllergyService childAllergyService;
+    private final ProductService productService;
+    private final IngredientRuleRepository ingredientRuleRepository;
+    private final AnalysisEvidenceRepository analysisEvidenceRepository;
+
+    public AnalysisService(
+            ChildService childService,
+            ChildAllergyService childAllergyService,
+            ProductService productService,
+            IngredientRuleRepository ingredientRuleRepository,
+            AnalysisEvidenceRepository analysisEvidenceRepository) {
+        this.childService = childService;
+        this.childAllergyService = childAllergyService;
+        this.productService = productService;
+        this.ingredientRuleRepository = ingredientRuleRepository;
+        this.analysisEvidenceRepository = analysisEvidenceRepository;
+    }
+
+    public AnalysisResponse analyze(Long userId, Long childId, Long productId) {
+        ChildResponse child = childService.getChild(userId, childId);
+        Map<Long, AllergyStatus> childAllergies = childAllergyService.getAllergies(userId, childId).stream()
+                .collect(Collectors.toMap(ChildAllergyResponse::ingredientId, ChildAllergyResponse::status));
+        ProductDetailResponse product = productService.getDetail(productId);
+
+        Map<Long, String> ingredientNames = product.ingredients().stream()
+                .collect(Collectors.toMap(ProductIngredientResponse::ingredientId, ProductIngredientResponse::ingredientName));
+        List<Long> ingredientIds = List.copyOf(ingredientNames.keySet());
+        List<IngredientRule> rules =
+                ingredientIds.isEmpty() ? List.of() : ingredientRuleRepository.findAllByIngredient_IdIn(ingredientIds);
+        Map<Long, List<EvidenceResponse>> evidencesByRuleId = fetchEvidencesByRuleId(rules);
+
+        List<AllergyFindingResponse> allergyWarnings = new ArrayList<>();
+        List<AllergyFindingResponse> allergyNeedsReview = new ArrayList<>();
+        evaluateAllergy(rules, childAllergies, ingredientNames, evidencesByRuleId, allergyWarnings, allergyNeedsReview);
+
+        AgeAnalysisResponse age = evaluateAge(rules, child, product, ingredientNames, evidencesByRuleId);
+        List<CautionFindingResponse> cautionFindings = evaluateCaution(rules, ingredientNames, evidencesByRuleId);
+
+        Severity overallGrade = computeOverallGrade(age, allergyWarnings, cautionFindings);
+
+        return new AnalysisResponse(
+                overallGrade,
+                !allergyNeedsReview.isEmpty(),
+                age,
+                allergyWarnings,
+                allergyNeedsReview,
+                cautionFindings,
+                product.nutrition(),
+                AnalysisDisclaimer.SHORT);
+    }
+
+    private Map<Long, List<EvidenceResponse>> fetchEvidencesByRuleId(List<IngredientRule> rules) {
+        if (rules.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ruleIds = rules.stream().map(IngredientRule::getId).toList();
+        return analysisEvidenceRepository.findAllByIngredientRule_IdIn(ruleIds).stream()
+                .collect(Collectors.groupingBy(
+                        evidence -> evidence.getIngredientRule().getId(),
+                        Collectors.mapping(EvidenceResponse::from, Collectors.toList())));
+    }
+
+    private void evaluateAllergy(
+            List<IngredientRule> rules,
+            Map<Long, AllergyStatus> childAllergies,
+            Map<Long, String> ingredientNames,
+            Map<Long, List<EvidenceResponse>> evidencesByRuleId,
+            List<AllergyFindingResponse> warnings,
+            List<AllergyFindingResponse> needsReview) {
+        for (IngredientRule rule : rules) {
+            if (rule.getRuleType() != RuleType.ALLERGY) {
+                continue;
+            }
+            Long ingredientId = rule.getIngredient().getId();
+            AllergyStatus status = childAllergies.get(ingredientId);
+            AllergyFindingResponse finding = new AllergyFindingResponse(
+                    ingredientId, ingredientNames.get(ingredientId), evidencesByRuleId.getOrDefault(rule.getId(), List.of()));
+            if (status == AllergyStatus.HAS) {
+                warnings.add(finding);
+            } else if (status == AllergyStatus.UNKNOWN) {
+                needsReview.add(finding);
+            }
+        }
+    }
+
+    private AgeAnalysisResponse evaluateAge(
+            List<IngredientRule> rules,
+            ChildResponse child,
+            ProductDetailResponse product,
+            Map<Long, String> ingredientNames,
+            Map<Long, List<EvidenceResponse>> evidencesByRuleId) {
+        List<IngredientAgeFindingResponse> findings = rules.stream()
+                .filter(rule -> rule.getRuleType() == RuleType.AGE)
+                .filter(rule -> rule.getMinAgeMonth() != null && child.ageMonths() < rule.getMinAgeMonth())
+                .map(rule -> new IngredientAgeFindingResponse(
+                        rule.getIngredient().getId(),
+                        ingredientNames.get(rule.getIngredient().getId()),
+                        rule.getMinAgeMonth(),
+                        rule.getSeverity(),
+                        evidencesByRuleId.getOrDefault(rule.getId(), List.of())))
+                .toList();
+        boolean manufacturerWarning =
+                product.recommendedAgeMonth() != null && child.ageMonths() < product.recommendedAgeMonth();
+        return new AgeAnalysisResponse(child.ageMonths(), product.recommendedAgeMonth(), manufacturerWarning, findings);
+    }
+
+    private List<CautionFindingResponse> evaluateCaution(
+            List<IngredientRule> rules,
+            Map<Long, String> ingredientNames,
+            Map<Long, List<EvidenceResponse>> evidencesByRuleId) {
+        return rules.stream()
+                .filter(rule -> CAUTION_RULE_TYPES.contains(rule.getRuleType()))
+                .map(rule -> new CautionFindingResponse(
+                        rule.getIngredient().getId(),
+                        ingredientNames.get(rule.getIngredient().getId()),
+                        rule.getRuleType(),
+                        rule.getSeverity(),
+                        rule.getThresholdValue(),
+                        rule.getDescription(),
+                        evidencesByRuleId.getOrDefault(rule.getId(), List.of())))
+                .toList();
+    }
+
+    private Severity computeOverallGrade(
+            AgeAnalysisResponse age, List<AllergyFindingResponse> allergyWarnings, List<CautionFindingResponse> cautionFindings) {
+        if (age.manufacturerWarning() || !allergyWarnings.isEmpty()) {
+            return Severity.RED;
+        }
+        List<Severity> ruleSeverities = new ArrayList<>();
+        age.ingredientFindings().forEach(finding -> ruleSeverities.add(finding.severity()));
+        cautionFindings.forEach(finding -> ruleSeverities.add(finding.severity()));
+
+        if (ruleSeverities.contains(Severity.RED)) {
+            return Severity.RED;
+        }
+        return ruleSeverities.contains(Severity.YELLOW) ? Severity.YELLOW : Severity.GREEN;
+    }
+}

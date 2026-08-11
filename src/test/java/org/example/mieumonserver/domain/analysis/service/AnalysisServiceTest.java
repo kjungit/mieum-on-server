@@ -1,0 +1,245 @@
+package org.example.mieumonserver.domain.analysis.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+import java.time.LocalDate;
+import java.util.List;
+import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
+import org.example.mieumonserver.domain.child.dto.response.ChildAllergyResponse;
+import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
+import org.example.mieumonserver.domain.child.entity.AllergyStatus;
+import org.example.mieumonserver.domain.child.entity.Gender;
+import org.example.mieumonserver.domain.child.service.ChildAllergyService;
+import org.example.mieumonserver.domain.child.service.ChildService;
+import org.example.mieumonserver.domain.ingredient.entity.AnalysisEvidence;
+import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
+import org.example.mieumonserver.domain.ingredient.entity.IngredientRule;
+import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
+import org.example.mieumonserver.domain.ingredient.entity.RuleType;
+import org.example.mieumonserver.domain.ingredient.entity.Severity;
+import org.example.mieumonserver.domain.ingredient.repository.AnalysisEvidenceRepository;
+import org.example.mieumonserver.domain.ingredient.repository.IngredientRuleRepository;
+import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
+import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
+import org.example.mieumonserver.domain.product.entity.ProductSource;
+import org.example.mieumonserver.domain.product.service.ProductService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class AnalysisServiceTest {
+
+    private static final Long USER_ID = 10L;
+    private static final Long CHILD_ID = 1L;
+    private static final Long PRODUCT_ID = 100L;
+    private static final Long INGREDIENT_ID = 1000L;
+
+    @Mock
+    private ChildService childService;
+
+    @Mock
+    private ChildAllergyService childAllergyService;
+
+    @Mock
+    private ProductService productService;
+
+    @Mock
+    private IngredientRuleRepository ingredientRuleRepository;
+
+    @Mock
+    private AnalysisEvidenceRepository analysisEvidenceRepository;
+
+    private AnalysisService analysisService;
+
+    @BeforeEach
+    void setUp() {
+        analysisService = new AnalysisService(
+                childService, childAllergyService, productService, ingredientRuleRepository, analysisEvidenceRepository);
+    }
+
+    @Test
+    void 매칭되는_규칙이_없으면_GREEN이다() {
+        givenChild(12, List.of());
+        givenProductWithoutIngredients(null);
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.GREEN);
+        assertThat(response.needsReview()).isFalse();
+        assertThat(response.allergyWarnings()).isEmpty();
+        assertThat(response.cautionFindings()).isEmpty();
+    }
+
+    @Test
+    void 알레르기_HAS면_RED이고_경고_목록에_들어간다() {
+        givenChild(12, List.of(new ChildAllergyResponse(INGREDIENT_ID, "우유", AllergyStatus.HAS)));
+        IngredientRule rule = allergyRule(1L);
+        givenProductWithIngredients(null, List.of(rule), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.RED);
+        assertThat(response.allergyWarnings()).hasSize(1);
+        assertThat(response.allergyWarnings().get(0).ingredientId()).isEqualTo(INGREDIENT_ID);
+        assertThat(response.needsReview()).isFalse();
+    }
+
+    @Test
+    void 알레르기_UNKNOWN이면_등급에는_안_섞이고_확인필요로만_표시된다() {
+        givenChild(12, List.of(new ChildAllergyResponse(INGREDIENT_ID, "계란", AllergyStatus.UNKNOWN)));
+        IngredientRule rule = allergyRule(1L);
+        givenProductWithIngredients(null, List.of(rule), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.GREEN);
+        assertThat(response.needsReview()).isTrue();
+        assertThat(response.allergyNeedsReview()).hasSize(1);
+        assertThat(response.allergyWarnings()).isEmpty();
+    }
+
+    @Test
+    void 제조사_권장연령보다_아이가_어리면_RED이다() {
+        givenChild(10, List.of());
+        givenProductWithoutIngredients(12);
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.RED);
+        assertThat(response.age().manufacturerWarning()).isTrue();
+    }
+
+    @Test
+    void 아이_월령이_권장연령과_정확히_같으면_경고가_아니다() {
+        givenChild(12, List.of());
+        givenProductWithoutIngredients(12);
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.age().manufacturerWarning()).isFalse();
+        assertThat(response.overallGrade()).isEqualTo(Severity.GREEN);
+    }
+
+    @Test
+    void 성분_연령_규칙보다_아이가_어리면_규칙의_심각도를_따른다() {
+        givenChild(6, List.of());
+        IngredientRule rule = ageRule(1L, 12, Severity.YELLOW);
+        givenProductWithIngredients(null, List.of(rule), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.age().ingredientFindings()).hasSize(1);
+        assertThat(response.age().ingredientFindings().get(0).severity()).isEqualTo(Severity.YELLOW);
+        assertThat(response.overallGrade()).isEqualTo(Severity.YELLOW);
+    }
+
+    @Test
+    void 주의_성분_규칙이_있으면_캐션_목록에_포함되고_등급에_반영된다() {
+        givenChild(24, List.of());
+        IngredientRule rule = cautionRule(1L, RuleType.SODIUM, Severity.YELLOW);
+        givenProductWithIngredients(null, List.of(rule), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.cautionFindings()).hasSize(1);
+        assertThat(response.cautionFindings().get(0).ruleType()).isEqualTo(RuleType.SODIUM);
+        assertThat(response.overallGrade()).isEqualTo(Severity.YELLOW);
+    }
+
+    @Test
+    void 여러_항목_중_가장_심각한_등급이_종합등급이_된다() {
+        givenChild(24, List.of());
+        IngredientRule yellowRule = cautionRule(1L, RuleType.SUGAR, Severity.YELLOW);
+        IngredientRule redRule = cautionRule(2L, RuleType.SODIUM, Severity.RED);
+        givenProductWithIngredients(null, List.of(yellowRule, redRule), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.RED);
+    }
+
+    @Test
+    void 근거_자료가_있으면_해당_규칙의_finding에_포함된다() {
+        givenChild(24, List.of());
+        IngredientRule rule = cautionRule(1L, RuleType.SODIUM, Severity.YELLOW);
+        AnalysisEvidence evidence = AnalysisEvidence.builder()
+                .ingredientRule(rule)
+                .title("나트륨 섭취 기준")
+                .sourceOrg("식품의약품안전처")
+                .build();
+        givenProductWithIngredients(null, List.of(rule), List.of(evidence));
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.cautionFindings().get(0).evidences()).hasSize(1);
+        assertThat(response.cautionFindings().get(0).evidences().get(0).sourceOrg()).isEqualTo("식품의약품안전처");
+    }
+
+    private void givenChild(int ageMonths, List<ChildAllergyResponse> allergies) {
+        ChildResponse child = new ChildResponse(CHILD_ID, "아이", LocalDate.now().minusMonths(ageMonths), ageMonths, Gender.MALE);
+        when(childService.getChild(USER_ID, CHILD_ID)).thenReturn(child);
+        when(childAllergyService.getAllergies(USER_ID, CHILD_ID)).thenReturn(allergies);
+    }
+
+    private void givenProductWithoutIngredients(Integer recommendedAgeMonth) {
+        ProductDetailResponse product = new ProductDetailResponse(
+                PRODUCT_ID, null, "제품", "제조사", null, null, null, recommendedAgeMonth, ProductSource.SELF, List.of(), null);
+        when(productService.getDetail(PRODUCT_ID)).thenReturn(product);
+    }
+
+    private void givenProductWithIngredients(
+            Integer recommendedAgeMonth, List<IngredientRule> rules, List<AnalysisEvidence> evidences) {
+        ProductIngredientResponse productIngredient = new ProductIngredientResponse(1L, INGREDIENT_ID, "성분", 0);
+        ProductDetailResponse product = new ProductDetailResponse(
+                PRODUCT_ID,
+                null,
+                "제품",
+                "제조사",
+                null,
+                null,
+                null,
+                recommendedAgeMonth,
+                ProductSource.SELF,
+                List.of(productIngredient),
+                null);
+        when(productService.getDetail(PRODUCT_ID)).thenReturn(product);
+        when(ingredientRuleRepository.findAllByIngredient_IdIn(List.of(INGREDIENT_ID))).thenReturn(rules);
+        if (!rules.isEmpty()) {
+            List<Long> ruleIds = rules.stream().map(IngredientRule::getId).toList();
+            when(analysisEvidenceRepository.findAllByIngredientRule_IdIn(ruleIds)).thenReturn(evidences);
+        }
+    }
+
+    private IngredientRule allergyRule(Long ruleId) {
+        return buildRule(ruleId, RuleType.ALLERGY, null, Severity.RED, null);
+    }
+
+    private IngredientRule ageRule(Long ruleId, int minAgeMonth, Severity severity) {
+        return buildRule(ruleId, RuleType.AGE, minAgeMonth, severity, null);
+    }
+
+    private IngredientRule cautionRule(Long ruleId, RuleType ruleType, Severity severity) {
+        return buildRule(ruleId, ruleType, null, severity, "500mg");
+    }
+
+    private IngredientRule buildRule(Long ruleId, RuleType ruleType, Integer minAgeMonth, Severity severity, String thresholdValue) {
+        Ingredient ingredient =
+                Ingredient.builder().name("성분").type(IngredientType.ALLERGEN).build();
+        ReflectionTestUtils.setField(ingredient, "id", INGREDIENT_ID);
+        IngredientRule rule = IngredientRule.builder()
+                .ingredient(ingredient)
+                .ruleType(ruleType)
+                .minAgeMonth(minAgeMonth)
+                .thresholdValue(thresholdValue)
+                .severity(severity)
+                .description("설명")
+                .build();
+        ReflectionTestUtils.setField(rule, "id", ruleId);
+        return rule;
+    }
+}

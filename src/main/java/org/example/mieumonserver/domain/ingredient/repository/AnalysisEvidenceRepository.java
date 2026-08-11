@@ -13,4 +13,6 @@ public interface AnalysisEvidenceRepository extends JpaRepository<AnalysisEviden
     void deleteAllByIngredientRule(IngredientRule ingredientRule);
 
     Optional<AnalysisEvidence> findByIdAndIngredientRule(Long id, IngredientRule ingredientRule);
+
+    List<AnalysisEvidence> findAllByIngredientRule_IdIn(List<Long> ingredientRuleIds);
 }

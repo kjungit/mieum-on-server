@@ -1,0 +1,213 @@
+package org.example.mieumonserver.domain.analysis.controller;
+
+import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
+
+import com.jayway.jsonpath.JsonPath;
+import org.example.mieumonserver.domain.user.entity.User;
+import org.example.mieumonserver.domain.user.repository.UserRepository;
+import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class AnalysisControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
+
+    private MockMvcTester mvcTester;
+    private String accessToken;
+
+    @BeforeEach
+    void setUp() {
+        mvcTester = create(mockMvc);
+        User user = userRepository.save(
+                User.builder().email("analysis-tester@mieumon.com").password("x").nickname("테스터").build());
+        accessToken = jwtTokenProvider.generateAccessToken(user.getId());
+    }
+
+    @Test
+    void 토큰_없이_분석을_요청하면_401이다() {
+        mvcTester.get().uri("/api/analysis?childId=1&productId=1").exchange().assertThat().hasStatus(401);
+    }
+
+    @Test
+    void 다른_사용자의_아이로_분석을_요청하면_404다() throws Exception {
+        Long childId = createChild();
+
+        User otherUser = userRepository.save(
+                User.builder().email("other@mieumon.com").password("x").nickname("타인").build());
+        String otherToken = jwtTokenProvider.generateAccessToken(otherUser.getId());
+
+        mvcTester
+                .get()
+                .uri("/api/analysis?childId={childId}&productId=1", childId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(404);
+    }
+
+    @Test
+    void 알레르기_HAS_성분이_포함된_제품은_종합등급이_RED다() throws Exception {
+        Long childId = createChild();
+        Long ingredientId = createIngredient("우유");
+        Long ruleId = createAllergyRule(ingredientId);
+        createEvidence(ruleId);
+        Long productId = createProduct();
+        linkProductIngredient(productId, ingredientId);
+        registerAllergy(childId, ingredientId, "HAS");
+
+        mvcTester
+                .get()
+                .uri("/api/analysis?childId={childId}&productId={productId}", childId, productId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(200)
+                .bodyJson()
+                .extractingPath("$.data.overallGrade")
+                .isEqualTo("RED");
+    }
+
+    @Test
+    void 알레르기가_없으면_종합등급이_GREEN이다() throws Exception {
+        Long childId = createChild();
+        Long productId = createProduct();
+
+        mvcTester
+                .get()
+                .uri("/api/analysis?childId={childId}&productId={productId}", childId, productId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(200)
+                .bodyJson()
+                .extractingPath("$.data.overallGrade")
+                .isEqualTo("GREEN");
+    }
+
+    private Long createChild() throws Exception {
+        var result = mvcTester
+                .post()
+                .uri("/api/children")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"아이","birthDate":"2025-01-01"}
+                        """)
+                .exchange();
+        result.assertThat().hasStatus(201);
+        return readLong(result, "$.data.id");
+    }
+
+    private Long createIngredient(String name) throws Exception {
+        var result = mvcTester
+                .post()
+                .uri("/api/ingredients")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"%s","type":"ALLERGEN"}
+                        """.formatted(name))
+                .exchange();
+        result.assertThat().hasStatus(201);
+        return readLong(result, "$.data.id");
+    }
+
+    private Long createAllergyRule(Long ingredientId) throws Exception {
+        var result = mvcTester
+                .post()
+                .uri("/api/ingredients/{id}/rules", ingredientId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"ruleType":"ALLERGY","severity":"RED"}
+                        """)
+                .exchange();
+        result.assertThat().hasStatus(201);
+        return readLong(result, "$.data.id");
+    }
+
+    private void createEvidence(Long ruleId) {
+        mvcTester
+                .post()
+                .uri("/api/ingredient-rules/{ruleId}/evidences", ruleId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                        """
+                        {"title":"식품 알레르기 유발물질 표시 기준","sourceOrg":"식품의약품안전처"}
+                        """)
+                .exchange()
+                .assertThat()
+                .hasStatus(201);
+    }
+
+    private Long createProduct() throws Exception {
+        var result = mvcTester
+                .post()
+                .uri("/api/products")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"아기 과자","manufacturer":"제조사"}
+                        """)
+                .exchange();
+        result.assertThat().hasStatus(201);
+        return readLong(result, "$.data.id");
+    }
+
+    private void linkProductIngredient(Long productId, Long ingredientId) {
+        mvcTester
+                .post()
+                .uri("/api/products/{id}/ingredients", productId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                        """
+                        {"ingredientId":%d,"displayOrder":0}
+                        """
+                                .formatted(ingredientId))
+                .exchange()
+                .assertThat()
+                .hasStatus(201);
+    }
+
+    private void registerAllergy(Long childId, Long ingredientId, String status) {
+        mvcTester
+                .put()
+                .uri("/api/children/{childId}/allergies/{ingredientId}", childId, ingredientId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"status":"%s"}
+                        """.formatted(status))
+                .exchange()
+                .assertThat()
+                .hasStatus(200);
+    }
+
+    private Long readLong(MvcTestResult result, String path) throws Exception {
+        String content = result.getResponse().getContentAsString();
+        Integer value = JsonPath.read(content, path);
+        return value.longValue();
+    }
+}
