@@ -79,4 +79,21 @@ public class Product extends BaseEntity {
         this.externalId = externalId;
         this.recommendedAgeMonth = recommendedAgeMonth;
     }
+
+    public void update(
+            String barcode,
+            String name,
+            String manufacturer,
+            String brand,
+            String category,
+            String imageUrl,
+            Integer recommendedAgeMonth) {
+        this.barcode = barcode;
+        this.name = name;
+        this.manufacturer = manufacturer;
+        this.brand = brand;
+        this.category = category;
+        this.imageUrl = imageUrl;
+        this.recommendedAgeMonth = recommendedAgeMonth;
+    }
 }
