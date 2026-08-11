@@ -1,0 +1,139 @@
+package org.example.mieumonserver.domain.user.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+import org.example.mieumonserver.domain.user.dto.request.LoginRequest;
+import org.example.mieumonserver.domain.user.dto.request.SignUpRequest;
+import org.example.mieumonserver.domain.user.dto.response.SignUpResponse;
+import org.example.mieumonserver.domain.user.dto.response.TokenResponse;
+import org.example.mieumonserver.domain.user.entity.User;
+import org.example.mieumonserver.domain.user.repository.UserRepository;
+import org.example.mieumonserver.global.exception.BusinessException;
+import org.example.mieumonserver.global.exception.ErrorCode;
+import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class AuthServiceTest {
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private JwtTokenProvider jwtTokenProvider;
+
+    private AuthService authService;
+
+    @BeforeEach
+    void setUp() {
+        authService = new AuthService(userRepository, passwordEncoder, jwtTokenProvider);
+    }
+
+    @Test
+    void 회원가입에_성공하면_응답에_비밀번호가_포함되지_않는다() {
+        SignUpRequest request = new SignUpRequest("new@mieumon.com", "password1234", "닉네임");
+        when(userRepository.existsByEmail(request.email())).thenReturn(false);
+        when(passwordEncoder.encode(request.password())).thenReturn("encoded-password");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 1L);
+            return saved;
+        });
+
+        SignUpResponse response = authService.signUp(request);
+
+        assertThat(response.id()).isEqualTo(1L);
+        assertThat(response.email()).isEqualTo(request.email());
+        assertThat(response.nickname()).isEqualTo(request.nickname());
+        verify(passwordEncoder).encode(request.password());
+    }
+
+    @Test
+    void 이미_가입된_이메일이면_회원가입에_실패한다() {
+        SignUpRequest request = new SignUpRequest("dup@mieumon.com", "password1234", "닉네임");
+        when(userRepository.existsByEmail(request.email())).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.signUp(request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.DUPLICATE_EMAIL);
+    }
+
+    @Test
+    void 이메일과_비밀번호가_일치하면_토큰을_발급한다() {
+        User user = activeUser(1L, "user@mieumon.com", "encoded-password");
+        LoginRequest request = new LoginRequest("user@mieumon.com", "raw-password");
+        when(userRepository.findByEmail(request.email())).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(request.password(), user.getPassword())).thenReturn(true);
+        when(jwtTokenProvider.generateAccessToken(1L)).thenReturn("access-token");
+        when(jwtTokenProvider.generateRefreshToken(1L)).thenReturn("refresh-token");
+
+        TokenResponse response = authService.login(request);
+
+        assertThat(response.accessToken()).isEqualTo("access-token");
+        assertThat(response.refreshToken()).isEqualTo("refresh-token");
+        assertThat(response.tokenType()).isEqualTo("Bearer");
+    }
+
+    @Test
+    void 존재하지_않는_이메일이면_로그인에_실패한다() {
+        LoginRequest request = new LoginRequest("unknown@mieumon.com", "raw-password");
+        when(userRepository.findByEmail(request.email())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.login(request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_CREDENTIALS);
+    }
+
+    @Test
+    void 비밀번호가_일치하지_않으면_로그인에_실패한다() {
+        User user = activeUser(1L, "user@mieumon.com", "encoded-password");
+        LoginRequest request = new LoginRequest("user@mieumon.com", "wrong-password");
+        when(userRepository.findByEmail(request.email())).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(request.password(), user.getPassword())).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.login(request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_CREDENTIALS);
+    }
+
+    @Test
+    void 탈퇴한_계정은_비밀번호가_맞아도_로그인에_실패한다() {
+        User user = activeUser(1L, "withdrawn@mieumon.com", "encoded-password");
+        user.withdraw();
+        LoginRequest request = new LoginRequest("withdrawn@mieumon.com", "raw-password");
+        when(userRepository.findByEmail(request.email())).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(request.password(), user.getPassword())).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.login(request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.WITHDRAWN_USER);
+    }
+
+    private User activeUser(Long id, String email, String encodedPassword) {
+        User user = User.builder()
+                .email(email)
+                .password(encodedPassword)
+                .nickname("닉네임")
+                .build();
+        ReflectionTestUtils.setField(user, "id", id);
+        return user;
+    }
+}
