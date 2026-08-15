@@ -1,5 +1,6 @@
 package org.example.mieumonserver.domain.analysis.controller;
 
+import java.util.List;
 import org.example.mieumonserver.domain.analysis.dto.response.AiExplanationResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
 import org.example.mieumonserver.domain.analysis.service.AiExplanationService;
@@ -38,5 +39,13 @@ public class AnalysisController {
             @RequestParam Long childId,
             @RequestParam Long productId) {
         return ResponseEntity.ok(ApiResponse.ok(aiExplanationService.explain(userId, childId, productId)));
+    }
+
+    @GetMapping("/compare")
+    public ResponseEntity<ApiResponse<List<AnalysisResponse>>> compare(
+            @AuthenticationPrincipal Long userId,
+            @RequestParam Long childId,
+            @RequestParam List<Long> productIds) {
+        return ResponseEntity.ok(ApiResponse.ok(analysisService.compare(userId, childId, productIds)));
     }
 }
