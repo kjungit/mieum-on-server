@@ -6,8 +6,10 @@ import org.example.mieumonserver.domain.child.dto.request.AllergyRegisterRequest
 import org.example.mieumonserver.domain.child.dto.request.ChildRegisterRequest;
 import org.example.mieumonserver.domain.child.dto.request.ChildUpdateRequest;
 import org.example.mieumonserver.domain.child.dto.response.ChildAllergyResponse;
+import org.example.mieumonserver.domain.child.dto.response.ChildCautionIngredientResponse;
 import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
 import org.example.mieumonserver.domain.child.service.ChildAllergyService;
+import org.example.mieumonserver.domain.child.service.ChildCautionIngredientService;
 import org.example.mieumonserver.domain.child.service.ChildService;
 import org.example.mieumonserver.global.common.ApiResponse;
 import org.springframework.http.HttpStatus;
@@ -28,10 +30,15 @@ public class ChildController {
 
     private final ChildService childService;
     private final ChildAllergyService childAllergyService;
+    private final ChildCautionIngredientService childCautionIngredientService;
 
-    public ChildController(ChildService childService, ChildAllergyService childAllergyService) {
+    public ChildController(
+            ChildService childService,
+            ChildAllergyService childAllergyService,
+            ChildCautionIngredientService childCautionIngredientService) {
         this.childService = childService;
         this.childAllergyService = childAllergyService;
+        this.childCautionIngredientService = childCautionIngredientService;
     }
 
     @PostMapping
@@ -81,5 +88,25 @@ public class ChildController {
     public ResponseEntity<ApiResponse<List<ChildAllergyResponse>>> getAllergies(
             @AuthenticationPrincipal Long userId, @PathVariable Long childId) {
         return ResponseEntity.ok(ApiResponse.ok(childAllergyService.getAllergies(userId, childId)));
+    }
+
+    @PostMapping("/{childId}/caution-ingredients/{ingredientId}")
+    public ResponseEntity<ApiResponse<ChildCautionIngredientResponse>> addCautionIngredient(
+            @AuthenticationPrincipal Long userId, @PathVariable Long childId, @PathVariable Long ingredientId) {
+        ChildCautionIngredientResponse response = childCautionIngredientService.add(userId, childId, ingredientId);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(response));
+    }
+
+    @DeleteMapping("/{childId}/caution-ingredients/{ingredientId}")
+    public ResponseEntity<Void> removeCautionIngredient(
+            @AuthenticationPrincipal Long userId, @PathVariable Long childId, @PathVariable Long ingredientId) {
+        childCautionIngredientService.remove(userId, childId, ingredientId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{childId}/caution-ingredients")
+    public ResponseEntity<ApiResponse<List<ChildCautionIngredientResponse>>> getCautionIngredients(
+            @AuthenticationPrincipal Long userId, @PathVariable Long childId) {
+        return ResponseEntity.ok(ApiResponse.ok(childCautionIngredientService.list(userId, childId)));
     }
 }
