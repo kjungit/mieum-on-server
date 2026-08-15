@@ -5,6 +5,7 @@ import org.example.mieumonserver.domain.analysis.dto.response.AiExplanationRespo
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
 import org.example.mieumonserver.domain.analysis.service.AiExplanationService;
 import org.example.mieumonserver.domain.analysis.service.AnalysisService;
+import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
 import org.example.mieumonserver.global.common.ApiResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -47,5 +48,13 @@ public class AnalysisController {
             @RequestParam Long childId,
             @RequestParam List<Long> productIds) {
         return ResponseEntity.ok(ApiResponse.ok(analysisService.compare(userId, childId, productIds)));
+    }
+
+    @GetMapping("/alternatives")
+    public ResponseEntity<ApiResponse<List<ProductSummaryResponse>>> alternatives(
+            @AuthenticationPrincipal Long userId,
+            @RequestParam Long childId,
+            @RequestParam Long productId) {
+        return ResponseEntity.ok(ApiResponse.ok(analysisService.recommendAlternatives(userId, childId, productId)));
     }
 }
