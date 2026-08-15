@@ -5,6 +5,8 @@ import org.example.mieumonserver.domain.ingredient.entity.Severity;
 import org.example.mieumonserver.domain.product.dto.response.NutritionResponse;
 
 public record AnalysisResponse(
+        String productName,
+        String childName,
         Severity overallGrade,
         boolean needsReview,
         AgeAnalysisResponse age,

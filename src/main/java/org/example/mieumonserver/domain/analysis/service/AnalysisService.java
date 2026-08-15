@@ -82,6 +82,8 @@ public class AnalysisService {
         Severity overallGrade = computeOverallGrade(age, allergyWarnings, cautionFindings);
 
         return new AnalysisResponse(
+                product.name(),
+                child.name(),
                 overallGrade,
                 !allergyNeedsReview.isEmpty(),
                 age,

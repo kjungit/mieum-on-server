@@ -1,6 +1,8 @@
 package org.example.mieumonserver.domain.analysis.controller;
 
+import org.example.mieumonserver.domain.analysis.dto.response.AiExplanationResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
+import org.example.mieumonserver.domain.analysis.service.AiExplanationService;
 import org.example.mieumonserver.domain.analysis.service.AnalysisService;
 import org.example.mieumonserver.global.common.ApiResponse;
 import org.springframework.http.ResponseEntity;
@@ -15,9 +17,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AnalysisController {
 
     private final AnalysisService analysisService;
+    private final AiExplanationService aiExplanationService;
 
-    public AnalysisController(AnalysisService analysisService) {
+    public AnalysisController(AnalysisService analysisService, AiExplanationService aiExplanationService) {
         this.analysisService = analysisService;
+        this.aiExplanationService = aiExplanationService;
     }
 
     @GetMapping
@@ -26,5 +30,13 @@ public class AnalysisController {
             @RequestParam Long childId,
             @RequestParam Long productId) {
         return ResponseEntity.ok(ApiResponse.ok(analysisService.analyze(userId, childId, productId)));
+    }
+
+    @GetMapping("/explanation")
+    public ResponseEntity<ApiResponse<AiExplanationResponse>> explain(
+            @AuthenticationPrincipal Long userId,
+            @RequestParam Long childId,
+            @RequestParam Long productId) {
+        return ResponseEntity.ok(ApiResponse.ok(aiExplanationService.explain(userId, childId, productId)));
     }
 }
