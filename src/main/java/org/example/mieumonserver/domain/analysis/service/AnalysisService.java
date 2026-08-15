@@ -2,6 +2,7 @@ package org.example.mieumonserver.domain.analysis.service;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +27,8 @@ import org.example.mieumonserver.domain.ingredient.repository.IngredientRuleRepo
 import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
 import org.example.mieumonserver.domain.product.service.ProductService;
+import org.example.mieumonserver.global.exception.BusinessException;
+import org.example.mieumonserver.global.exception.ErrorCode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +42,8 @@ public class AnalysisService {
 
     private static final Set<RuleType> CAUTION_RULE_TYPES =
             EnumSet.of(RuleType.SODIUM, RuleType.SUGAR, RuleType.CAFFEINE, RuleType.ADDITIVE);
+    private static final int MIN_COMPARE_SIZE = 2;
+    private static final int MAX_COMPARE_SIZE = 5;
 
     private final ChildService childService;
     private final ChildAllergyService childAllergyService;
@@ -92,6 +97,21 @@ public class AnalysisService {
                 cautionFindings,
                 product.nutrition(),
                 AnalysisDisclaimer.SHORT);
+    }
+
+    /**
+     * "더 좋다"는 자동 판정은 기획서(11장)가 명시한 대로 비교 기준이 아직 정의되지 않아 다루지
+     * 않는다 — 제품별 구조화된 분석 결과를 나란히 반환하고, 판단은 프론트/사용자에게 맡긴다.
+     */
+    public List<AnalysisResponse> compare(Long userId, Long childId, List<Long> productIds) {
+        List<Long> distinctProductIds = new ArrayList<>(new LinkedHashSet<>(productIds));
+        if (distinctProductIds.size() < MIN_COMPARE_SIZE) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "비교할 제품은 2개 이상 선택해야 합니다.");
+        }
+        if (distinctProductIds.size() > MAX_COMPARE_SIZE) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "한 번에 비교할 수 있는 제품은 최대 5개입니다.");
+        }
+        return distinctProductIds.stream().map(productId -> analyze(userId, childId, productId)).toList();
     }
 
     private Map<Long, List<EvidenceResponse>> fetchEvidencesByRuleId(List<IngredientRule> rules) {

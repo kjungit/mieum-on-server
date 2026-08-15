@@ -1,6 +1,7 @@
 package org.example.mieumonserver.domain.analysis.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -24,6 +25,7 @@ import org.example.mieumonserver.domain.product.dto.response.ProductDetailRespon
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
 import org.example.mieumonserver.domain.product.entity.ProductSource;
 import org.example.mieumonserver.domain.product.service.ProductService;
+import org.example.mieumonserver.global.exception.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,6 +39,7 @@ class AnalysisServiceTest {
     private static final Long USER_ID = 10L;
     private static final Long CHILD_ID = 1L;
     private static final Long PRODUCT_ID = 100L;
+    private static final Long PRODUCT_ID_2 = 200L;
     private static final Long INGREDIENT_ID = 1000L;
 
     @Mock
@@ -180,6 +183,45 @@ class AnalysisServiceTest {
         assertThat(response.cautionFindings().get(0).evidences().get(0).sourceOrg()).isEqualTo("식품의약품안전처");
     }
 
+    @Test
+    void 두_제품을_비교하면_요청_순서대로_결과를_반환한다() {
+        givenChild(12, List.of());
+        givenProductWithoutIngredients(PRODUCT_ID, null);
+        givenProductWithoutIngredients(PRODUCT_ID_2, null);
+
+        List<AnalysisResponse> responses = analysisService.compare(USER_ID, CHILD_ID, List.of(PRODUCT_ID, PRODUCT_ID_2));
+
+        assertThat(responses).hasSize(2);
+        assertThat(responses.get(0).productName()).isEqualTo("제품");
+        assertThat(responses.get(1).productName()).isEqualTo("제품");
+    }
+
+    @Test
+    void 중복된_제품id는_제거하고_비교한다() {
+        givenChild(12, List.of());
+        givenProductWithoutIngredients(PRODUCT_ID, null);
+        givenProductWithoutIngredients(PRODUCT_ID_2, null);
+
+        List<AnalysisResponse> responses =
+                analysisService.compare(USER_ID, CHILD_ID, List.of(PRODUCT_ID, PRODUCT_ID, PRODUCT_ID_2));
+
+        assertThat(responses).hasSize(2);
+    }
+
+    @Test
+    void 비교_제품이_1개면_예외다() {
+        assertThatThrownBy(() -> analysisService.compare(USER_ID, CHILD_ID, List.of(PRODUCT_ID)))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void 비교_제품이_6개면_예외다() {
+        List<Long> productIds = List.of(1L, 2L, 3L, 4L, 5L, 6L);
+
+        assertThatThrownBy(() -> analysisService.compare(USER_ID, CHILD_ID, productIds))
+                .isInstanceOf(BusinessException.class);
+    }
+
     private void givenChild(int ageMonths, List<ChildAllergyResponse> allergies) {
         ChildResponse child = new ChildResponse(CHILD_ID, "아이", LocalDate.now().minusMonths(ageMonths), ageMonths, Gender.MALE);
         when(childService.getChild(USER_ID, CHILD_ID)).thenReturn(child);
@@ -187,9 +229,13 @@ class AnalysisServiceTest {
     }
 
     private void givenProductWithoutIngredients(Integer recommendedAgeMonth) {
+        givenProductWithoutIngredients(PRODUCT_ID, recommendedAgeMonth);
+    }
+
+    private void givenProductWithoutIngredients(Long productId, Integer recommendedAgeMonth) {
         ProductDetailResponse product = new ProductDetailResponse(
-                PRODUCT_ID, null, "제품", "제조사", null, null, null, recommendedAgeMonth, ProductSource.SELF, List.of(), null);
-        when(productService.getDetail(PRODUCT_ID)).thenReturn(product);
+                productId, null, "제품", "제조사", null, null, null, recommendedAgeMonth, ProductSource.SELF, List.of(), null);
+        when(productService.getDetail(productId)).thenReturn(product);
     }
 
     private void givenProductWithIngredients(

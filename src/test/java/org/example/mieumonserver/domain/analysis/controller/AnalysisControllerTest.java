@@ -1,8 +1,10 @@
 package org.example.mieumonserver.domain.analysis.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import com.jayway.jsonpath.JsonPath;
+import java.util.List;
 import org.example.mieumonserver.domain.user.entity.User;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
 import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
@@ -102,6 +104,42 @@ class AnalysisControllerTest {
                 .bodyJson()
                 .extractingPath("$.data.overallGrade")
                 .isEqualTo("GREEN");
+    }
+
+    @Test
+    void 토큰_없이_비교를_요청하면_401이다() {
+        mvcTester.get().uri("/api/analysis/compare?childId=1&productIds=1,2").exchange().assertThat().hasStatus(401);
+    }
+
+    @Test
+    void 서로_다른_두_제품을_비교하면_배열로_반환한다() throws Exception {
+        Long childId = createChild();
+        Long productId1 = createProduct();
+        Long productId2 = createProduct();
+
+        var result = mvcTester
+                .get()
+                .uri("/api/analysis/compare?childId={childId}&productIds={p1},{p2}", childId, productId1, productId2)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange();
+
+        result.assertThat().hasStatus(200);
+        List<?> data = JsonPath.read(result.getResponse().getContentAsString(), "$.data");
+        assertThat(data).hasSize(2);
+    }
+
+    @Test
+    void 제품을_1개만_넘기면_400이다() throws Exception {
+        Long childId = createChild();
+        Long productId = createProduct();
+
+        mvcTester
+                .get()
+                .uri("/api/analysis/compare?childId={childId}&productIds={p1}", childId, productId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(400);
     }
 
     private Long createChild() throws Exception {
