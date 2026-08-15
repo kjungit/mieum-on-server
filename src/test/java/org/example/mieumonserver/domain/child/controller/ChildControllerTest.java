@@ -130,6 +130,47 @@ class ChildControllerTest {
                 .extractingPath("$.data.length()")
                 .isEqualTo(1);
 
+        Ingredient sugar =
+                ingredientRepository.save(Ingredient.builder().name("설탕").type(IngredientType.ADDITIVE).build());
+
+        mvcTester
+                .post()
+                .uri("/api/children/{childId}/caution-ingredients/{ingredientId}", childId, sugar.getId())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(201)
+                .bodyJson()
+                .extractingPath("$.data.ingredientName")
+                .isEqualTo("설탕");
+
+        mvcTester
+                .post()
+                .uri("/api/children/{childId}/caution-ingredients/{ingredientId}", childId, sugar.getId())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(409);
+
+        mvcTester
+                .get()
+                .uri("/api/children/{childId}/caution-ingredients", childId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(200)
+                .bodyJson()
+                .extractingPath("$.data.length()")
+                .isEqualTo(1);
+
+        mvcTester
+                .delete()
+                .uri("/api/children/{childId}/caution-ingredients/{ingredientId}", childId, sugar.getId())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(204);
+
         mvcTester
                 .delete()
                 .uri("/api/children/{id}", childId)

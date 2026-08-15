@@ -15,6 +15,7 @@ import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
 import org.example.mieumonserver.domain.child.entity.Child;
 import org.example.mieumonserver.domain.child.entity.Gender;
 import org.example.mieumonserver.domain.child.repository.ChildAllergyRepository;
+import org.example.mieumonserver.domain.child.repository.ChildCautionIngredientRepository;
 import org.example.mieumonserver.domain.child.repository.ChildRepository;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
@@ -35,11 +36,14 @@ class ChildServiceTest {
     @Mock
     private ChildAllergyRepository childAllergyRepository;
 
+    @Mock
+    private ChildCautionIngredientRepository childCautionIngredientRepository;
+
     private ChildService childService;
 
     @BeforeEach
     void setUp() {
-        childService = new ChildService(childRepository, childAllergyRepository);
+        childService = new ChildService(childRepository, childAllergyRepository, childCautionIngredientRepository);
     }
 
     @Test
@@ -96,14 +100,15 @@ class ChildServiceTest {
     }
 
     @Test
-    void 아이를_삭제하면_알레르기를_먼저_지운다() {
+    void 아이를_삭제하면_알레르기와_주의성분을_먼저_지운다() {
         Child child = childOf(1L, 10L);
         when(childRepository.findById(1L)).thenReturn(Optional.of(child));
 
         childService.delete(10L, 1L);
 
-        InOrder order = inOrder(childAllergyRepository, childRepository);
+        InOrder order = inOrder(childAllergyRepository, childCautionIngredientRepository, childRepository);
         order.verify(childAllergyRepository).deleteAllByChild(child);
+        order.verify(childCautionIngredientRepository).deleteAllByChild(child);
         order.verify(childRepository).delete(child);
     }
 

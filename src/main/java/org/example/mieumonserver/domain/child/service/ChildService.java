@@ -6,6 +6,7 @@ import org.example.mieumonserver.domain.child.dto.request.ChildUpdateRequest;
 import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
 import org.example.mieumonserver.domain.child.entity.Child;
 import org.example.mieumonserver.domain.child.repository.ChildAllergyRepository;
+import org.example.mieumonserver.domain.child.repository.ChildCautionIngredientRepository;
 import org.example.mieumonserver.domain.child.repository.ChildRepository;
 import org.example.mieumonserver.domain.child.util.AgeCalculator;
 import org.example.mieumonserver.global.exception.BusinessException;
@@ -19,10 +20,15 @@ public class ChildService {
 
     private final ChildRepository childRepository;
     private final ChildAllergyRepository childAllergyRepository;
+    private final ChildCautionIngredientRepository childCautionIngredientRepository;
 
-    public ChildService(ChildRepository childRepository, ChildAllergyRepository childAllergyRepository) {
+    public ChildService(
+            ChildRepository childRepository,
+            ChildAllergyRepository childAllergyRepository,
+            ChildCautionIngredientRepository childCautionIngredientRepository) {
         this.childRepository = childRepository;
         this.childAllergyRepository = childAllergyRepository;
+        this.childCautionIngredientRepository = childCautionIngredientRepository;
     }
 
     @Transactional
@@ -57,6 +63,7 @@ public class ChildService {
     public void delete(Long userId, Long childId) {
         Child child = getOwnedChild(userId, childId);
         childAllergyRepository.deleteAllByChild(child);
+        childCautionIngredientRepository.deleteAllByChild(child);
         childRepository.delete(child);
     }
 
