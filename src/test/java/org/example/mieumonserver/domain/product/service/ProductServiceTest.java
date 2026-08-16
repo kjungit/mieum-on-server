@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -138,6 +139,17 @@ class ProductServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.DUPLICATE_RESOURCE);
+    }
+
+    @Test
+    void 같은_카테고리의_다른_제품_id를_조회한다() {
+        Product other = productOf(2L, "다른 과자", null);
+        when(productRepository.findByCategoryAndIdNot("과자", 1L, PageRequest.of(0, 20)))
+                .thenReturn(List.of(other));
+
+        List<Long> ids = productService.findSameCategoryProductIds("과자", 1L, 20);
+
+        assertThat(ids).containsExactly(2L);
     }
 
     private Product productOf(Long id, String name, String barcode) {

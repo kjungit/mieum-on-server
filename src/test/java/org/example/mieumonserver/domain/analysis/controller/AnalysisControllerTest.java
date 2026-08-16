@@ -142,6 +142,57 @@ class AnalysisControllerTest {
                 .hasStatus(400);
     }
 
+    @Test
+    void 토큰_없이_대체_제품을_요청하면_401이다() {
+        mvcTester
+                .get()
+                .uri("/api/analysis/alternatives?childId=1&productId=1")
+                .exchange()
+                .assertThat()
+                .hasStatus(401);
+    }
+
+    @Test
+    void 같은_카테고리의_안전한_제품만_대체_제품으로_반환한다() throws Exception {
+        Long childId = createChild();
+        Long ingredientId = createIngredient("우유");
+        Long ruleId = createAllergyRule(ingredientId);
+        createEvidence(ruleId);
+        Long riskyProductId = createProduct("A 과자", "과자");
+        linkProductIngredient(riskyProductId, ingredientId);
+        registerAllergy(childId, ingredientId, "HAS");
+        Long safeProductId = createProduct("B 과자", "과자");
+
+        var result = mvcTester
+                .get()
+                .uri("/api/analysis/alternatives?childId={childId}&productId={productId}", childId, riskyProductId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange();
+
+        result.assertThat().hasStatus(200);
+        String content = result.getResponse().getContentAsString();
+        List<?> data = JsonPath.read(content, "$.data");
+        assertThat(data).hasSize(1);
+        Integer alternativeId = JsonPath.read(content, "$.data[0].id");
+        assertThat(alternativeId.longValue()).isEqualTo(safeProductId);
+    }
+
+    @Test
+    void 카테고리가_없는_제품은_대체_제품_목록이_비어있다() throws Exception {
+        Long childId = createChild();
+        Long productId = createProduct();
+
+        var result = mvcTester
+                .get()
+                .uri("/api/analysis/alternatives?childId={childId}&productId={productId}", childId, productId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange();
+
+        result.assertThat().hasStatus(200);
+        List<?> data = JsonPath.read(result.getResponse().getContentAsString(), "$.data");
+        assertThat(data).isEmpty();
+    }
+
     private Long createChild() throws Exception {
         var result = mvcTester
                 .post()
@@ -208,6 +259,20 @@ class AnalysisControllerTest {
                 .content("""
                         {"name":"아기 과자","manufacturer":"제조사"}
                         """)
+                .exchange();
+        result.assertThat().hasStatus(201);
+        return readLong(result, "$.data.id");
+    }
+
+    private Long createProduct(String name, String category) throws Exception {
+        var result = mvcTester
+                .post()
+                .uri("/api/products")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"%s","manufacturer":"제조사","category":"%s"}
+                        """.formatted(name, category))
                 .exchange();
         result.assertThat().hasStatus(201);
         return readLong(result, "$.data.id");

@@ -26,6 +26,7 @@ import org.example.mieumonserver.domain.ingredient.repository.AnalysisEvidenceRe
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRuleRepository;
 import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
+import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
 import org.example.mieumonserver.domain.product.service.ProductService;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
@@ -44,6 +45,8 @@ public class AnalysisService {
             EnumSet.of(RuleType.SODIUM, RuleType.SUGAR, RuleType.CAFFEINE, RuleType.ADDITIVE);
     private static final int MIN_COMPARE_SIZE = 2;
     private static final int MAX_COMPARE_SIZE = 5;
+    private static final int MAX_CANDIDATE_SCAN = 20;
+    private static final int MAX_ALTERNATIVES = 5;
 
     private final ChildService childService;
     private final ChildAllergyService childAllergyService;
@@ -112,6 +115,33 @@ public class AnalysisService {
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "한 번에 비교할 수 있는 제품은 최대 5개입니다.");
         }
         return distinctProductIds.stream().map(productId -> analyze(userId, childId, productId)).toList();
+    }
+
+    /**
+     * "안전하다"는 GREEN이면서 needsReview(알레르기 UNKNOWN)도 아닌 경우로 보수적으로 정의한다 —
+     * 애매한 제품은 추천하지 않는다(기획서의 알레르기 안전 최우선 원칙). 카테고리 후보를
+     * MAX_CANDIDATE_SCAN개까지만 조회하고, 안전 판정이 MAX_ALTERNATIVES개 모이면 더 평가하지 않는다.
+     */
+    public List<ProductSummaryResponse> recommendAlternatives(Long userId, Long childId, Long productId) {
+        childService.getChild(userId, childId);
+        ProductDetailResponse triggerProduct = productService.getDetail(productId);
+        if (triggerProduct.category() == null) {
+            return List.of();
+        }
+
+        List<Long> candidateIds =
+                productService.findSameCategoryProductIds(triggerProduct.category(), productId, MAX_CANDIDATE_SCAN);
+        List<Long> safeProductIds = new ArrayList<>();
+        for (Long candidateId : candidateIds) {
+            if (safeProductIds.size() >= MAX_ALTERNATIVES) {
+                break;
+            }
+            AnalysisResponse candidateAnalysis = analyze(userId, childId, candidateId);
+            if (candidateAnalysis.overallGrade() == Severity.GREEN && !candidateAnalysis.needsReview()) {
+                safeProductIds.add(candidateId);
+            }
+        }
+        return productService.getSummaries(safeProductIds);
     }
 
     private Map<Long, List<EvidenceResponse>> fetchEvidencesByRuleId(List<IngredientRule> rules) {

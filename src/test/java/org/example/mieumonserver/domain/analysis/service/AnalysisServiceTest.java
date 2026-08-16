@@ -2,6 +2,10 @@ package org.example.mieumonserver.domain.analysis.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -23,9 +27,11 @@ import org.example.mieumonserver.domain.ingredient.repository.AnalysisEvidenceRe
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRuleRepository;
 import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
+import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
 import org.example.mieumonserver.domain.product.entity.ProductSource;
 import org.example.mieumonserver.domain.product.service.ProductService;
 import org.example.mieumonserver.global.exception.BusinessException;
+import org.example.mieumonserver.global.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -222,6 +228,62 @@ class AnalysisServiceTest {
                 .isInstanceOf(BusinessException.class);
     }
 
+    @Test
+    void 같은_카테고리의_안전한_제품만_대체_제품으로_추천한다() {
+        Long triggerId = 100L;
+        Long safeCandidateId = 200L;
+        Long riskyCandidateId = 300L;
+        givenChild(12, List.of(new ChildAllergyResponse(INGREDIENT_ID, "우유", AllergyStatus.HAS)));
+        givenTriggerProduct(triggerId, "과자");
+        when(productService.findSameCategoryProductIds("과자", triggerId, 20))
+                .thenReturn(List.of(safeCandidateId, riskyCandidateId));
+        givenProductWithoutIngredients(safeCandidateId, null);
+        givenProductWithIngredients(riskyCandidateId, null, List.of(allergyRule(1L)), List.of());
+        List<ProductSummaryResponse> summaries = List.of(summaryOf(safeCandidateId));
+        when(productService.getSummaries(List.of(safeCandidateId))).thenReturn(summaries);
+
+        List<ProductSummaryResponse> result = analysisService.recommendAlternatives(USER_ID, CHILD_ID, triggerId);
+
+        assertThat(result).isEqualTo(summaries);
+    }
+
+    @Test
+    void 알레르기_확인이_필요한_제품은_대체_제품에서_제외한다() {
+        Long triggerId = 100L;
+        Long needsReviewCandidateId = 400L;
+        givenChild(12, List.of(new ChildAllergyResponse(INGREDIENT_ID, "계란", AllergyStatus.UNKNOWN)));
+        givenTriggerProduct(triggerId, "과자");
+        when(productService.findSameCategoryProductIds("과자", triggerId, 20))
+                .thenReturn(List.of(needsReviewCandidateId));
+        givenProductWithIngredients(needsReviewCandidateId, null, List.of(allergyRule(1L)), List.of());
+
+        List<ProductSummaryResponse> result = analysisService.recommendAlternatives(USER_ID, CHILD_ID, triggerId);
+
+        assertThat(result).isEmpty();
+    }
+
+    @Test
+    void 트리거_제품의_카테고리가_없으면_후보를_조회하지_않고_빈_리스트를_반환한다() {
+        Long triggerId = 100L;
+        when(childService.getChild(USER_ID, CHILD_ID))
+                .thenReturn(new ChildResponse(CHILD_ID, "아이", LocalDate.now().minusMonths(12), 12, Gender.MALE));
+        givenTriggerProduct(triggerId, null);
+
+        List<ProductSummaryResponse> result = analysisService.recommendAlternatives(USER_ID, CHILD_ID, triggerId);
+
+        assertThat(result).isEmpty();
+        verify(productService, never()).findSameCategoryProductIds(any(), any(), anyInt());
+    }
+
+    @Test
+    void 소유하지_않은_아이로_대체_제품을_요청하면_예외다() {
+        when(childService.getChild(USER_ID, CHILD_ID))
+                .thenThrow(new BusinessException(ErrorCode.ENTITY_NOT_FOUND, "아이를 찾을 수 없습니다."));
+
+        assertThatThrownBy(() -> analysisService.recommendAlternatives(USER_ID, CHILD_ID, 100L))
+                .isInstanceOf(BusinessException.class);
+    }
+
     private void givenChild(int ageMonths, List<ChildAllergyResponse> allergies) {
         ChildResponse child = new ChildResponse(CHILD_ID, "아이", LocalDate.now().minusMonths(ageMonths), ageMonths, Gender.MALE);
         when(childService.getChild(USER_ID, CHILD_ID)).thenReturn(child);
@@ -240,9 +302,14 @@ class AnalysisServiceTest {
 
     private void givenProductWithIngredients(
             Integer recommendedAgeMonth, List<IngredientRule> rules, List<AnalysisEvidence> evidences) {
+        givenProductWithIngredients(PRODUCT_ID, recommendedAgeMonth, rules, evidences);
+    }
+
+    private void givenProductWithIngredients(
+            Long productId, Integer recommendedAgeMonth, List<IngredientRule> rules, List<AnalysisEvidence> evidences) {
         ProductIngredientResponse productIngredient = new ProductIngredientResponse(1L, INGREDIENT_ID, "성분", 0);
         ProductDetailResponse product = new ProductDetailResponse(
-                PRODUCT_ID,
+                productId,
                 null,
                 "제품",
                 "제조사",
@@ -253,12 +320,22 @@ class AnalysisServiceTest {
                 ProductSource.SELF,
                 List.of(productIngredient),
                 null);
-        when(productService.getDetail(PRODUCT_ID)).thenReturn(product);
+        when(productService.getDetail(productId)).thenReturn(product);
         when(ingredientRuleRepository.findAllByIngredient_IdIn(List.of(INGREDIENT_ID))).thenReturn(rules);
         if (!rules.isEmpty()) {
             List<Long> ruleIds = rules.stream().map(IngredientRule::getId).toList();
             when(analysisEvidenceRepository.findAllByIngredientRule_IdIn(ruleIds)).thenReturn(evidences);
         }
+    }
+
+    private void givenTriggerProduct(Long productId, String category) {
+        ProductDetailResponse product = new ProductDetailResponse(
+                productId, null, "제품", "제조사", null, category, null, null, ProductSource.SELF, List.of(), null);
+        when(productService.getDetail(productId)).thenReturn(product);
+    }
+
+    private ProductSummaryResponse summaryOf(Long productId) {
+        return new ProductSummaryResponse(productId, null, "제품", "제조사", null, "과자", null, null);
     }
 
     private IngredientRule allergyRule(Long ruleId) {

@@ -19,6 +19,7 @@ import org.example.mieumonserver.domain.product.repository.ProductIngredientRepo
 import org.example.mieumonserver.domain.product.repository.ProductRepository;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -75,6 +76,12 @@ public class ProductService {
     public List<ProductSummaryResponse> getSummaries(List<Long> productIds) {
         return productRepository.findAllById(productIds).stream()
                 .map(ProductSummaryResponse::from)
+                .toList();
+    }
+
+    public List<Long> findSameCategoryProductIds(String category, Long excludeProductId, int limit) {
+        return productRepository.findByCategoryAndIdNot(category, excludeProductId, PageRequest.of(0, limit)).stream()
+                .map(Product::getId)
                 .toList();
     }
 
