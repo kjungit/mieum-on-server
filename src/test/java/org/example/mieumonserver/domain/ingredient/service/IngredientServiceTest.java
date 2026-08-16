@@ -68,6 +68,37 @@ class IngredientServiceTest {
     }
 
     @Test
+    void 이름이_없으면_전체_성분을_조회한다() {
+        Ingredient ingredient = ingredientOf(1L, "우유");
+        when(ingredientRepository.findAll()).thenReturn(List.of(ingredient));
+
+        List<IngredientSummaryResponse> response = ingredientService.list(null);
+
+        assertThat(response).hasSize(1);
+        assertThat(response.get(0).name()).isEqualTo("우유");
+    }
+
+    @Test
+    void 이름이_공백이면_전체_성분을_조회한다() {
+        when(ingredientRepository.findAll()).thenReturn(List.of());
+
+        List<IngredientSummaryResponse> response = ingredientService.list("  ");
+
+        assertThat(response).isEmpty();
+    }
+
+    @Test
+    void 이름으로_부분_일치_검색을_한다() {
+        Ingredient ingredient = ingredientOf(1L, "우유");
+        when(ingredientRepository.findAllByNameContainingIgnoreCase("우유")).thenReturn(List.of(ingredient));
+
+        List<IngredientSummaryResponse> response = ingredientService.list("우유");
+
+        assertThat(response).hasSize(1);
+        assertThat(response.get(0).name()).isEqualTo("우유");
+    }
+
+    @Test
     void 존재하지_않는_성분_상세_조회는_실패한다() {
         when(ingredientRepository.findById(1L)).thenReturn(Optional.empty());
 
