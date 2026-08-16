@@ -59,9 +59,8 @@ tasks.jacocoTestReport {
     }
 }
 
-// 커버리지가 낮으면 빌드를 실패시키는 게이트. 지금은 실질적인 테스트가 거의 없어
-// check에 연결하면 모든 PR이 실패하므로, 의미 있는 테스트가 쌓이기 전까지는
-// tasks.check에 묶지 않고 task만 정의해둔다. 활성화하려면 아래 줄의 주석을 해제한다.
+// 커버리지가 낮으면 빌드를 실패시키는 게이트. 인스트럭션 커버리지가 60% 밑으로
+// 떨어지면 check(빌드)가 실패한다 — 회귀 방지용 최소 하한선이며, 실제 커버리지는 훨씬 높다.
 tasks.jacocoTestCoverageVerification {
     dependsOn tasks.test
     violationRules {
@@ -72,4 +71,4 @@ tasks.jacocoTestCoverageVerification {
         }
     }
 }
-// tasks.check.dependsOn tasks.jacocoTestCoverageVerification
+tasks.check.dependsOn tasks.jacocoTestCoverageVerification

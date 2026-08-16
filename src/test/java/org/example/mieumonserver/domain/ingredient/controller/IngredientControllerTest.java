@@ -49,6 +49,40 @@ class IngredientControllerTest {
     }
 
     @Test
+    void 이름_없이_조회하면_전체_성분_목록을_반환한다() throws Exception {
+        createIngredient("우유");
+        createIngredient("계란");
+
+        mvcTester
+                .get()
+                .uri("/api/ingredients")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(200)
+                .bodyJson()
+                .extractingPath("$.data.length()")
+                .isEqualTo(2);
+    }
+
+    @Test
+    void 이름으로_부분_일치_검색을_한다() throws Exception {
+        createIngredient("우유");
+        createIngredient("계란");
+
+        mvcTester
+                .get()
+                .uri("/api/ingredients?name=우유")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(200)
+                .bodyJson()
+                .extractingPath("$.data.length()")
+                .isEqualTo(1);
+    }
+
+    @Test
     void 이미_등록된_이름이면_409다() throws Exception {
         createIngredient("중복성분");
 
