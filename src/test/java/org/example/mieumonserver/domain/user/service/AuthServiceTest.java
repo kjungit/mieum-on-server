@@ -114,6 +114,19 @@ class AuthServiceTest {
     }
 
     @Test
+    void 비밀번호가_없는_OAuth_전용_계정은_비밀번호_로그인에_실패한다() {
+        User user = User.builder().email("oauth-only@mieumon.com").nickname("닉네임").build();
+        ReflectionTestUtils.setField(user, "id", 1L);
+        LoginRequest request = new LoginRequest("oauth-only@mieumon.com", "raw-password");
+        when(userRepository.findByEmail(request.email())).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> authService.login(request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_CREDENTIALS);
+    }
+
+    @Test
     void 탈퇴한_계정은_비밀번호가_맞아도_로그인에_실패한다() {
         User user = activeUser(1L, "withdrawn@mieumon.com", "encoded-password");
         user.withdraw();

@@ -1,17 +1,24 @@
 package org.example.mieumonserver.domain.user.controller;
 
 import jakarta.validation.Valid;
+import java.net.URI;
 import org.example.mieumonserver.domain.user.dto.request.LoginRequest;
+import org.example.mieumonserver.domain.user.dto.request.OAuthExchangeRequest;
 import org.example.mieumonserver.domain.user.dto.request.SignUpRequest;
+import org.example.mieumonserver.domain.user.dto.response.AuthorizationUrlResponse;
 import org.example.mieumonserver.domain.user.dto.response.SignUpResponse;
 import org.example.mieumonserver.domain.user.dto.response.TokenResponse;
 import org.example.mieumonserver.domain.user.service.AuthService;
+import org.example.mieumonserver.domain.user.service.OAuthLoginService;
 import org.example.mieumonserver.global.common.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -19,9 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final OAuthLoginService oAuthLoginService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, OAuthLoginService oAuthLoginService) {
         this.authService = authService;
+        this.oAuthLoginService = oAuthLoginService;
     }
 
     @PostMapping("/signup")
@@ -34,5 +43,27 @@ public class AuthController {
     public ResponseEntity<ApiResponse<TokenResponse>> login(@Valid @RequestBody LoginRequest request) {
         TokenResponse response = authService.login(request);
         return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @GetMapping("/oauth/{provider}/authorize-url")
+    public ResponseEntity<ApiResponse<AuthorizationUrlResponse>> authorizationUrl(@PathVariable String provider) {
+        return ResponseEntity.ok(ApiResponse.ok(oAuthLoginService.getAuthorizationUrl(provider)));
+    }
+
+    @GetMapping("/oauth/{provider}/callback")
+    public ResponseEntity<Void> callback(
+            @PathVariable String provider,
+            @RequestParam(required = false) String code,
+            @RequestParam(required = false) String state,
+            @RequestParam(required = false) String error) {
+        String redirectUrl = oAuthLoginService.handleCallback(provider, code, state, error);
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(URI.create(redirectUrl))
+                .build();
+    }
+
+    @PostMapping("/oauth/exchange")
+    public ResponseEntity<ApiResponse<TokenResponse>> exchange(@Valid @RequestBody OAuthExchangeRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(oAuthLoginService.exchangeCode(request.code())));
     }
 }
