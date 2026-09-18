@@ -16,7 +16,9 @@ import org.springframework.web.cors.CorsConfigurationSource;
 @Configuration
 public class SecurityConfig {
 
-    private static final String[] PERMIT_ALL_PATTERNS = {"/api/auth/**"};
+    // /uploads/**는 업로드된 이미지 정적 서빙 경로다(global.config.WebConfig) — 이미지 URL은
+    // 프론트의 <img>로 로드되므로 Authorization 헤더를 실을 수 없어 인증 대상에서 제외한다.
+    private static final String[] PERMIT_ALL_PATTERNS = {"/api/auth/**", "/uploads/**"};
 
     private final JwtTokenProvider jwtTokenProvider;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
