@@ -10,6 +10,7 @@ import org.example.mieumonserver.domain.child.service.ChildService;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientAliasRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.util.IngredientNameMatcher;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanItemResponse;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanResponse;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanSummaryResponse;
@@ -81,7 +82,7 @@ public class RawIngredientScanService {
             items.add(RawIngredientScanItem.builder()
                     .rawIngredientScan(scan)
                     .rawText(text)
-                    .ingredientId(ingredientIdByText.get(text.trim()))
+                    .ingredientId(IngredientNameMatcher.find(ingredientIdByText, text))
                     .displayOrder(i)
                     .build());
         }

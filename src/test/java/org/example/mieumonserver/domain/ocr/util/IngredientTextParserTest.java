@@ -32,4 +32,27 @@ class IngredientTextParserTest {
         assertThat(IngredientTextParser.parse("")).isEqualTo(List.of());
         assertThat(IngredientTextParser.parse(null)).isEqualTo(List.of());
     }
+
+    @Test
+    void 대괄호로_감싼_부재료는_최상위_원재료로_올리지_않는다() {
+        assertThat(IngredientTextParser.parse("설탕, 고추장[물엿, 소맥분(밀:미국산)], 소금"))
+                .containsExactly("설탕", "고추장[물엿, 소맥분(밀:미국산)]", "소금");
+    }
+
+    @Test
+    void 소괄호_안의_쉼표로는_분리하지_않는다() {
+        assertThat(IngredientTextParser.parse("혼합양념(대두, 밀),정제수"))
+                .containsExactly("혼합양념(대두, 밀)", "정제수");
+    }
+
+    @Test
+    void 괄호가_닫히지_않아도_남은_텍스트를_한_항목으로_돌려준다() {
+        assertThat(IngredientTextParser.parse("설탕, 고추장(물엿, 소맥분"))
+                .containsExactly("설탕", "고추장(물엿, 소맥분");
+    }
+
+    @Test
+    void 여는_괄호_없이_닫는_괄호만_와도_이후_항목을_계속_분리한다() {
+        assertThat(IngredientTextParser.parse("설탕), 우유, 소금")).containsExactly("설탕)", "우유", "소금");
+    }
 }
