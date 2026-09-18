@@ -33,3 +33,8 @@ ai:
     api-key: ${GEMINI_API_KEY:}
     embedding-model: ${GEMINI_EMBEDDING_MODEL:text-embedding-004}
     chat-model: ${GEMINI_CHAT_MODEL:gemini-2.0-flash}
+ocr:
+  vendor: ${OCR_VENDOR:none} # none | clova
+  clova:
+    invoke-url: ${CLOVA_OCR_INVOKE_URL:}
+    secret-key: ${CLOVA_OCR_SECRET_KEY:}

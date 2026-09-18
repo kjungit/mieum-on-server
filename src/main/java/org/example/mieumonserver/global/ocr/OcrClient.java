@@ -3,8 +3,9 @@ package org.example.mieumonserver.global.ocr;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * OCR 텍스트 추출 추상화. 벤더(CLOVA OCR/Google Vision 등)가 정해지면 이 인터페이스의
- * 구현체만 추가하면 된다. 아직 벤더 미정이라 {@link NotConfiguredOcrClient}만 있다.
+ * OCR 텍스트 추출 추상화. {@code ocr.vendor} 프로퍼티로 구현체를 고른다 —
+ * {@code clova}면 {@link ClovaOcrClient}, {@code none}(기본값)이면
+ * {@link NotConfiguredOcrClient}가 등록된다.
  */
 public interface OcrClient {
 
