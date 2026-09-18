@@ -9,6 +9,12 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  # 외부 API 클라이언트(푸드QR/Gemini/CLOVA)가 주입받는 RestClient.Builder에 적용된다.
+  # 푸드QR은 바코드 1건당 4회 순차 호출이라 read-timeout을 짧게 잡는다.
+  http:
+    client:
+      connect-timeout: 3s
+      read-timeout: 5s
 
 jwt:
   secret: ${JWT_SECRET:}
@@ -19,4 +25,8 @@ app:
   storage:
     local-dir: ${IMAGE_STORAGE_DIR:uploads}
   cors:
-    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://10.0.2.2:3000}
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://10.0.2.2:3000}ocr:
+  vendor: ${OCR_VENDOR:none} # none | clova
+  clova:
+    invoke-url: ${CLOVA_OCR_INVOKE_URL:}
+    secret-key: ${CLOVA_OCR_SECRET_KEY:}
