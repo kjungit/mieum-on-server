@@ -47,11 +47,11 @@ class ChildControllerTest {
 
         User user = userRepository.save(
                 User.builder().email("child-owner@mieumon.com").password("x").nickname("소유자").build());
-        accessToken = jwtTokenProvider.generateAccessToken(user.getId());
+        accessToken = jwtTokenProvider.generateAccessToken(user.getId(), "USER");
 
         User otherUser = userRepository.save(
                 User.builder().email("other-user@mieumon.com").password("x").nickname("타인").build());
-        otherAccessToken = jwtTokenProvider.generateAccessToken(otherUser.getId());
+        otherAccessToken = jwtTokenProvider.generateAccessToken(otherUser.getId(), "USER");
     }
 
     @Test

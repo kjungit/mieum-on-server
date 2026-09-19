@@ -79,7 +79,7 @@ class AuthServiceTest {
         LoginRequest request = new LoginRequest("user@mieumon.com", "raw-password");
         when(userRepository.findByEmail(request.email())).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(request.password(), user.getPassword())).thenReturn(true);
-        when(jwtTokenProvider.generateAccessToken(1L)).thenReturn("access-token");
+        when(jwtTokenProvider.generateAccessToken(1L, "USER")).thenReturn("access-token");
         when(jwtTokenProvider.generateRefreshToken(1L)).thenReturn("refresh-token");
 
         TokenResponse response = authService.login(request);

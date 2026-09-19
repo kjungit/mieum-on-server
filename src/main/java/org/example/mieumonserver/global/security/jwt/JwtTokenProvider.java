@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 public class JwtTokenProvider {
 
     private static final String CLAIM_TYPE = "type";
+    private static final String CLAIM_ROLE = "role";
     private static final String TOKEN_TYPE_ACCESS = "access";
     private static final String TOKEN_TYPE_REFRESH = "refresh";
 
@@ -35,20 +36,31 @@ public class JwtTokenProvider {
         this.refreshTokenExpirationMs = refreshTokenExpirationMs;
     }
 
-    public String generateAccessToken(Long userId) {
-        return generateToken(userId, TOKEN_TYPE_ACCESS, accessTokenExpirationMs);
+    /**
+     * 역할은 enum이 아니라 문자열로 받는다 — global 패키지는 domain 타입을 몰라야 한다
+     * (global/ai/AiExplanationPrompt의 기존 방침과 같다).
+     *
+     * <p>인가 판단을 요청마다 DB 조회 없이 하려고 역할을 토큰에 싣는다. 대신 역할 변경은
+     * access 토큰이 만료된 뒤에 반영된다.
+     */
+    public String generateAccessToken(Long userId, String role) {
+        return generateToken(userId, TOKEN_TYPE_ACCESS, accessTokenExpirationMs, role);
     }
 
     public String generateRefreshToken(Long userId) {
-        return generateToken(userId, TOKEN_TYPE_REFRESH, refreshTokenExpirationMs);
+        return generateToken(userId, TOKEN_TYPE_REFRESH, refreshTokenExpirationMs, null);
     }
 
-    private String generateToken(Long userId, String tokenType, long expirationMs) {
+    private String generateToken(Long userId, String tokenType, long expirationMs, String role) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expirationMs);
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .subject(String.valueOf(userId))
-                .claim(CLAIM_TYPE, tokenType)
+                .claim(CLAIM_TYPE, tokenType);
+        if (role != null) {
+            builder = builder.claim(CLAIM_ROLE, role);
+        }
+        return builder
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(key)
@@ -58,6 +70,10 @@ public class JwtTokenProvider {
     public Long getUserId(String token) {
         Claims claims = parseClaims(token);
         return Long.valueOf(claims.getSubject());
+    }
+
+    public String getRole(String token) {
+        return parseClaims(token).get(CLAIM_ROLE, String.class);
     }
 
     /**

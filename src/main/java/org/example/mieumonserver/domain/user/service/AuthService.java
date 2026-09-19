@@ -53,7 +53,7 @@ public class AuthService {
             throw new BusinessException(ErrorCode.WITHDRAWN_USER);
         }
 
-        String accessToken = jwtTokenProvider.generateAccessToken(user.getId());
+        String accessToken = jwtTokenProvider.generateAccessToken(user.getId(), user.getRole().name());
         String refreshToken = jwtTokenProvider.generateRefreshToken(user.getId());
         return TokenResponse.of(accessToken, refreshToken);
     }

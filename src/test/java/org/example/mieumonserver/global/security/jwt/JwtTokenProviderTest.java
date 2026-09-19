@@ -13,10 +13,17 @@ class JwtTokenProviderTest {
 
     @Test
     void 액세스_토큰을_생성하고_검증할_수_있다() {
-        String token = jwtTokenProvider.generateAccessToken(1L);
+        String token = jwtTokenProvider.generateAccessToken(1L, "USER");
 
         assertThat(jwtTokenProvider.validateAccessToken(token)).isTrue();
         assertThat(jwtTokenProvider.getUserId(token)).isEqualTo(1L);
+    }
+
+    @Test
+    void 액세스_토큰에_역할이_담긴다() {
+        String token = jwtTokenProvider.generateAccessToken(1L, "ADMIN");
+
+        assertThat(jwtTokenProvider.getRole(token)).isEqualTo("ADMIN");
     }
 
     @Test
@@ -36,7 +43,7 @@ class JwtTokenProviderTest {
 
     @Test
     void 액세스_토큰은_리프레시_토큰으로_통과하지_않는다() {
-        String accessToken = jwtTokenProvider.generateAccessToken(1L);
+        String accessToken = jwtTokenProvider.generateAccessToken(1L, "USER");
 
         assertThat(jwtTokenProvider.validateRefreshToken(accessToken)).isFalse();
     }
@@ -44,14 +51,14 @@ class JwtTokenProviderTest {
     @Test
     void 만료된_토큰은_검증에_실패한다() {
         JwtTokenProvider expiredTokenProvider = new JwtTokenProvider(SECRET, -1000L, -1000L);
-        String expiredToken = expiredTokenProvider.generateAccessToken(1L);
+        String expiredToken = expiredTokenProvider.generateAccessToken(1L, "USER");
 
         assertThat(jwtTokenProvider.validateAccessToken(expiredToken)).isFalse();
     }
 
     @Test
     void 위변조된_토큰은_검증에_실패한다() {
-        String token = jwtTokenProvider.generateAccessToken(1L);
+        String token = jwtTokenProvider.generateAccessToken(1L, "USER");
         String tampered = token.substring(0, token.length() - 1) + (token.endsWith("a") ? "b" : "a");
 
         assertThat(jwtTokenProvider.validateAccessToken(tampered)).isFalse();
