@@ -85,6 +85,20 @@ erDiagram
         text description
     }
 
+    NUTRITION_THRESHOLDS {
+        bigint id PK
+        varchar nutrient "SODIUM/SUGAR"
+        varchar basis "PER_100KCAL/PER_100G/PER_SERVING"
+        int min_age_month "적용 연령 하한(포함)"
+        int max_age_month "nullable, 상한(미포함)"
+        numeric threshold_value
+        varchar severity "GREEN/YELLOW/RED"
+        varchar source_org
+        varchar source_title
+        varchar source_url "nullable"
+        text description "사용자에게 그대로 노출되는 문구"
+    }
+
     PRODUCTS {
         bigint id PK
         varchar barcode UK "nullable, 바코드 없는 제품 존재 가능"
@@ -221,6 +235,7 @@ erDiagram
 | INGREDIENT_ALIASES | P0 | 서비스개요 9장 "성분 alias 테이블" — 원본 데이터구성(10장)에는 누락되어 있었음 |
 | INGREDIENT_RULES | P0 | 서비스개요 6장의 "분석 기준"을 데이터로 관리하기 위한 테이블. **결정: DB로 관리하고 운영자가 값을 수정할 수 있게 한다** (기획서 v1 §11.1) |
 | ANALYSIS_EVIDENCES | P0 | 기능정의서 7장 "분석 근거 [근거 보기]" 구현을 위해 신규 추가 |
+| NUTRITION_THRESHOLDS | P0 | 기능정의서 6.3 영양 분석용. `INGREDIENT_RULES`와 분리한 이유는 판정 근거가 원재료 목록이 아니라 제품의 `NUTRITIONS` 수치이기 때문이다 — 걸어둘 `ingredient_id`가 없다. `basis`가 임계치의 분모이고, `NUTRITIONS.basis`와 맞지 않으면 비교하지 않는다. 출처 컬럼은 NOT NULL — 근거를 보여줄 수 없는 임계치는 넣지 않는다 |
 | PRODUCTS | P0 | `source`/`external_id`로 식약처 API 캐시 여부 구분 (서비스개요 11장 캐싱 전략). **결정: `barcode`가 없으면 `(name, manufacturer)` 조합으로 유니크 식별** (기획서 v1 §11.1) |
 | PRODUCT_INGREDIENTS | P0 | 함량(%) 컬럼은 없음 — 필요 시 향후 추가 (5장 참고) |
 | NUTRITIONS | P0 | 식약처 API 원본 데이터가 100g 기준인지 1회 제공량 기준인지 확인 후 `basis` 값 확정 필요 |
