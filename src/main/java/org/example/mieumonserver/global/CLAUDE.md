@@ -6,11 +6,11 @@
 
 ```text
 global/
-├── config/       JPA(JpaAuditingConfig), CORS(CorsConfig), 정적 리소스(WebConfig) 설정 클래스
+├── config/       JPA(JpaAuditingConfig), CORS(CorsConfig), 정적 리소스(WebConfig), 스케줄링(SchedulingConfig) 설정 클래스
 ├── exception/    GlobalExceptionHandler(@RestControllerAdvice), 커스텀 예외, ErrorCode, ErrorResponse
 ├── common/       BaseEntity, 공통 API 응답 래퍼, 공통 유틸
 ├── security/     인증/인가 (JWT)
-├── storage/      ImageStorage 추상화 — 로컬 개발용 LocalFileImageStorage, 운영 구현체(S3 등)는 나중에 교체
+├── storage/      ImageStorage 추상화(upload/delete) — 로컬 개발용 LocalFileImageStorage, 운영 구현체(S3 등)는 나중에 교체
 ├── foodqr/       FoodQrClient 추상화 — foodqr.vendor=portal이면 PortalFoodQrClient, none(기본값)이면 NotConfiguredFoodQrClient
 ├── ocr/          OcrClient 추상화 — ocr.vendor=clova면 ClovaOcrClient, none(기본값)이면 NotConfiguredOcrClient
 └── ai/           AiExplanationClient/ChatCompletionClient/EmbeddingClient 추상화 — ai.vendor=gemini면 Gemini* 구현체, none(기본값)이면 NotConfigured*
@@ -22,6 +22,8 @@ global/
 - **예외 응답**: 프로젝트 전역에서 동일한 에러 응답 구조(`ErrorCode` + `ErrorResponse`)를 쓴다. 도메인 서비스에서 즉흥적으로 다른 형태의 에러를 응답하지 않는다.
 - **security**: 현재 MVP는 일반 회원가입/이메일-비밀번호 로그인만 대상이다. 소셜 로그인(카카오/네이버/구글) 관련 코드는 지금 단계에서 미리 만들지 않는다 — `mieum_on_기획서_v1.md` §11.1 이슈#1에 정책(이메일 기준 자동 병합)만 정해져 있고 실제 구현은 Phase 2~3.
 - 비밀번호는 반드시 해시(BCrypt 등)로 저장하고, 어떤 로그에도 access token/refresh token/password 원문을 출력하지 않는다 (루트 `CLAUDE.md` Security 규칙).
+- **storage**: `ImageStorage.delete`는 이미 없는 파일이어도 예외를 던지지 않는다 — 개인정보 파기 배치가 한 건 때문에 멈추면 나머지 사용자의 파기가 밀린다. 구현체를 새로 만들 때 이 계약을 지킨다.
+- **스케줄링**: `@Scheduled` 작업은 이 패키지가 아니라 최상위 `batch` 패키지에 둔다(도메인 로직이기 때문). 여기에는 `@EnableScheduling` 설정만 있다.
 
 ## build.gradle / 실행 환경
 

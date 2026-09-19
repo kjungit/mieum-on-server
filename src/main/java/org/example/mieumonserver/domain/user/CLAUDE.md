@@ -10,7 +10,8 @@
 
 ## 결정된 사항 (`mieum_on_기획서_v1.md` §11.1)
 
-- **탈퇴 처리 (이슈#2)**: 물리 삭제 금지. 탈퇴 시 `status = WITHDRAWN`, `withdrawn_at`만 기록하는 소프트 삭제. 연관된 `CHILDREN`/`CHILD_ALLERGIES`/`INTAKE_RECORDS` 등도 1년간 비식별 보관 후 배치로 파기 — 파기 배치는 이 도메인이 아니라 별도 스케줄러에서 여러 도메인을 순회하며 처리한다.
+- **탈퇴 처리 (이슈#2)**: 물리 삭제 금지. 탈퇴 시 `status = WITHDRAWN`, `withdrawn_at`만 기록하는 소프트 삭제. 연관된 `CHILDREN`/`CHILD_ALLERGIES`/`INTAKE_RECORDS` 등은 보관기간(기본 365일, `app.data-retention.withdrawn-user-days`) 경과 후 배치로 파기한다 — 파기 배치는 이 도메인이 아니라 최상위 `batch` 패키지(`WithdrawnUserPurgeJob`)가 여러 도메인을 순회하며 처리한다. 보관기간을 설정값으로 뺀 이유는 기획서가 최종 기간을 법률 검토 대상으로 남겨뒀기 때문이다.
+- **만료 refresh 토큰**: 로그아웃하지 않은 사용자의 토큰은 만료돼도 남아 `REFRESH_TOKENS`가 계속 커진다. `batch`의 `ExpiredRefreshTokenCleanupJob`이 주기적으로 지운다.
 - **소셜 로그인 계정 통합 (이슈#1)**: 소셜 로그인 이메일이 기존 `USERS.email`과 같으면 자동으로 같은 계정에 연결(`USER_OAUTH_ACCOUNTS`에 row 추가), 새 계정을 만들지 않는다. 실제 OAuth 연동 로직 작성 시 provider의 이메일 인증 여부를 함께 확인한다.
 
 ## 인증 API

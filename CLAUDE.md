@@ -20,6 +20,7 @@ mieum-on-server/
 ├── mieum_on_기능정의서_v2.md       기능 상세 (P0/P1/P2)
 ├── mieum_on_erd_v1.md             데이터 모델 (ERD)
 ├── src/main/java/org/example/mieumonserver/
+│   ├── batch/                     주기 실행 작업 (데이터 파기/정리) (CLAUDE.md 있음)
 │   ├── global/                    설정, 예외처리, 공통 응답 등 (CLAUDE.md 있음)
 │   └── domain/                    도메인별 패키지 (CLAUDE.md 있음)
 │       ├── user/                  회원 (CLAUDE.md)
