@@ -60,10 +60,21 @@ public class JwtTokenProvider {
         return Long.valueOf(claims.getSubject());
     }
 
-    public boolean validateToken(String token) {
+    /**
+     * access 토큰으로만 API를 호출할 수 있게 한다. 예전에는 서명·만료만 검사해서
+     * 유효기간 14일짜리 refresh 토큰으로도 모든 API가 호출됐다.
+     */
+    public boolean validateAccessToken(String token) {
+        return validateToken(token, TOKEN_TYPE_ACCESS);
+    }
+
+    public boolean validateRefreshToken(String token) {
+        return validateToken(token, TOKEN_TYPE_REFRESH);
+    }
+
+    private boolean validateToken(String token, String expectedType) {
         try {
-            parseClaims(token);
-            return true;
+            return expectedType.equals(parseClaims(token).get(CLAIM_TYPE, String.class));
         } catch (JwtException | IllegalArgumentException e) {
             return false;
         }

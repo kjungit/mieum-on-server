@@ -1,6 +1,7 @@
 package org.example.mieumonserver.global.security.jwt;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 
@@ -14,7 +15,7 @@ class JwtTokenProviderTest {
     void 액세스_토큰을_생성하고_검증할_수_있다() {
         String token = jwtTokenProvider.generateAccessToken(1L);
 
-        assertThat(jwtTokenProvider.validateToken(token)).isTrue();
+        assertThat(jwtTokenProvider.validateAccessToken(token)).isTrue();
         assertThat(jwtTokenProvider.getUserId(token)).isEqualTo(1L);
     }
 
@@ -22,8 +23,22 @@ class JwtTokenProviderTest {
     void 리프레시_토큰을_생성하고_검증할_수_있다() {
         String token = jwtTokenProvider.generateRefreshToken(2L);
 
-        assertThat(jwtTokenProvider.validateToken(token)).isTrue();
+        assertThat(jwtTokenProvider.validateRefreshToken(token)).isTrue();
         assertThat(jwtTokenProvider.getUserId(token)).isEqualTo(2L);
+    }
+
+    @Test
+    void 리프레시_토큰은_액세스_토큰으로_통과하지_않는다() {
+        String refreshToken = jwtTokenProvider.generateRefreshToken(2L);
+
+        assertThat(jwtTokenProvider.validateAccessToken(refreshToken)).isFalse();
+    }
+
+    @Test
+    void 액세스_토큰은_리프레시_토큰으로_통과하지_않는다() {
+        String accessToken = jwtTokenProvider.generateAccessToken(1L);
+
+        assertThat(jwtTokenProvider.validateRefreshToken(accessToken)).isFalse();
     }
 
     @Test
@@ -31,7 +46,7 @@ class JwtTokenProviderTest {
         JwtTokenProvider expiredTokenProvider = new JwtTokenProvider(SECRET, -1000L, -1000L);
         String expiredToken = expiredTokenProvider.generateAccessToken(1L);
 
-        assertThat(jwtTokenProvider.validateToken(expiredToken)).isFalse();
+        assertThat(jwtTokenProvider.validateAccessToken(expiredToken)).isFalse();
     }
 
     @Test
@@ -39,6 +54,13 @@ class JwtTokenProviderTest {
         String token = jwtTokenProvider.generateAccessToken(1L);
         String tampered = token.substring(0, token.length() - 1) + (token.endsWith("a") ? "b" : "a");
 
-        assertThat(jwtTokenProvider.validateToken(tampered)).isFalse();
+        assertThat(jwtTokenProvider.validateAccessToken(tampered)).isFalse();
+    }
+
+    @Test
+    void 시크릿이_비어있으면_기동에_실패한다() {
+        assertThatThrownBy(() -> new JwtTokenProvider("  ", 3600000L, 1209600000L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("JWT_SECRET");
     }
 }
