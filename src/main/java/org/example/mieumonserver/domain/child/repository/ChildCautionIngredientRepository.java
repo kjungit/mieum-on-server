@@ -15,4 +15,6 @@ public interface ChildCautionIngredientRepository extends JpaRepository<ChildCau
     Optional<ChildCautionIngredient> findByChildAndIngredientId(Child child, Long ingredientId);
 
     void deleteAllByChild(Child child);
+
+    void deleteAllByChildIn(List<Child> children);
 }

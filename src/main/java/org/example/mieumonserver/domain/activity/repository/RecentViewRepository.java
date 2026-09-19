@@ -10,4 +10,6 @@ public interface RecentViewRepository extends JpaRepository<RecentView, Long> {
     List<RecentView> findTop20ByUserIdOrderByViewedAtDesc(Long userId);
 
     Optional<RecentView> findByUserIdAndProductId(Long userId, Long productId);
+
+    void deleteAllByUserId(Long userId);
 }

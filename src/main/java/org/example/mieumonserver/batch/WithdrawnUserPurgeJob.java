@@ -1,0 +1,69 @@
+package org.example.mieumonserver.batch;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import org.example.mieumonserver.domain.user.entity.User;
+import org.example.mieumonserver.domain.user.entity.UserStatus;
+import org.example.mieumonserver.domain.user.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * 보관기간이 지난 탈퇴 회원의 개인정보를 파기한다 — 기획서 v1 §11.1 이슈#2가 정한
+ * "소프트 삭제 후 보관기간 경과 시 배치로 물리 삭제".
+ *
+ * <p>보관기간을 설정값으로 뺀 이유는 기획서가 "최종 보관기간·법적 근거는 별도 법률 검토로
+ * 재확인 필요"라고 남겨뒀기 때문이다. 기간이 바뀌어도 재배포 없이 조정할 수 있어야 한다.
+ */
+@Component
+public class WithdrawnUserPurgeJob {
+
+    private static final Logger log = LoggerFactory.getLogger(WithdrawnUserPurgeJob.class);
+
+    private final UserRepository userRepository;
+    private final WithdrawnUserPurger purger;
+    private final int retentionDays;
+
+    public WithdrawnUserPurgeJob(
+            UserRepository userRepository,
+            WithdrawnUserPurger purger,
+            @Value("${app.data-retention.withdrawn-user-days}") int retentionDays) {
+        this.userRepository = userRepository;
+        this.purger = purger;
+        this.retentionDays = retentionDays;
+    }
+
+    @Scheduled(cron = "${app.batch.withdrawn-user-purge-cron:0 30 4 * * *}", zone = "Asia/Seoul")
+    public void run() {
+        purgeExpired(LocalDateTime.now());
+    }
+
+    /**
+     * 조회만 트랜잭션 밖에서 하고 삭제는 사용자별 트랜잭션에 맡긴다 — 한 명이 실패해도 나머지는
+     * 계속 파기된다. 실패한 사용자는 다음 실행에서 다시 대상이 된다(상태가 그대로이므로).
+     */
+    public int purgeExpired(LocalDateTime now) {
+        LocalDateTime threshold = now.minusDays(retentionDays);
+        List<User> targets =
+                userRepository.findAllByStatusAndWithdrawnAtBefore(UserStatus.WITHDRAWN, threshold);
+        if (targets.isEmpty()) {
+            return 0;
+        }
+
+        int purged = 0;
+        for (User target : targets) {
+            try {
+                purger.purge(target.getId());
+                purged++;
+            } catch (RuntimeException e) {
+                // 개인정보라 이메일/닉네임은 로그에 남기지 않는다 — id만 남긴다.
+                log.error("탈퇴 회원 파기에 실패했습니다. userId={}", target.getId(), e);
+            }
+        }
+        log.info("보관기간({}일)이 지난 탈퇴 회원 {}/{}명의 개인정보를 파기했습니다.", retentionDays, purged, targets.size());
+        return purged;
+    }
+}
