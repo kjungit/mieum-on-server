@@ -5,7 +5,9 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -47,6 +49,11 @@ public class JwtTokenProvider {
         return generateToken(userId, TOKEN_TYPE_ACCESS, accessTokenExpirationMs, role);
     }
 
+    /**
+     * refresh 토큰에는 고유 식별자(jti)를 넣는다. 클레임이 초 단위 시각뿐이라 같은 사용자가
+     * 같은 초에 두 번 발급받으면 토큰 문자열이 완전히 같아지고, 저장소의 token_hash 유니크
+     * 제약에 걸린다(재로그인·즉시 재발급에서 실제로 발생).
+     */
     public String generateRefreshToken(Long userId) {
         return generateToken(userId, TOKEN_TYPE_REFRESH, refreshTokenExpirationMs, null);
     }
@@ -59,6 +66,9 @@ public class JwtTokenProvider {
                 .claim(CLAIM_TYPE, tokenType);
         if (role != null) {
             builder = builder.claim(CLAIM_ROLE, role);
+        }
+        if (TOKEN_TYPE_REFRESH.equals(tokenType)) {
+            builder = builder.id(UUID.randomUUID().toString());
         }
         return builder
                 .issuedAt(now)
@@ -74,6 +84,11 @@ public class JwtTokenProvider {
 
     public String getRole(String token) {
         return parseClaims(token).get(CLAIM_ROLE, String.class);
+    }
+
+    /** 저장소에 만료 시각을 함께 남기려고 토큰이 스스로 들고 있는 값을 그대로 꺼낸다. */
+    public Instant getExpiration(String token) {
+        return parseClaims(token).getExpiration().toInstant();
     }
 
     /**

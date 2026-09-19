@@ -70,4 +70,12 @@ class JwtTokenProviderTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("JWT_SECRET");
     }
+
+    @Test
+    void 같은_사용자의_리프레시_토큰은_매번_다르다() {
+        // 클레임이 초 단위 시각뿐이면 같은 초에 발급한 토큰이 문자열까지 같아져
+        // 저장소의 token_hash 유니크 제약에 걸린다.
+        assertThat(jwtTokenProvider.generateRefreshToken(1L))
+                .isNotEqualTo(jwtTokenProvider.generateRefreshToken(1L));
+    }
 }

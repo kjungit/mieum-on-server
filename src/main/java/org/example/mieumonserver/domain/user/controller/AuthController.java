@@ -3,6 +3,7 @@ package org.example.mieumonserver.domain.user.controller;
 import jakarta.validation.Valid;
 import org.example.mieumonserver.domain.user.dto.request.LoginRequest;
 import org.example.mieumonserver.domain.user.dto.request.SignUpRequest;
+import org.example.mieumonserver.domain.user.dto.request.TokenRefreshRequest;
 import org.example.mieumonserver.domain.user.dto.response.SignUpResponse;
 import org.example.mieumonserver.domain.user.dto.response.TokenResponse;
 import org.example.mieumonserver.domain.user.service.AuthService;
@@ -34,5 +35,21 @@ public class AuthController {
     public ResponseEntity<ApiResponse<TokenResponse>> login(@Valid @RequestBody LoginRequest request) {
         TokenResponse response = authService.login(request);
         return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    /**
+     * access 토큰이 만료됐을 때 refresh 토큰으로 다시 받는다. 유효한 refresh 토큰 자체가
+     * 자격 증명이라 Authorization 헤더를 요구하지 않는다.
+     */
+    @PostMapping("/reissue")
+    public ResponseEntity<ApiResponse<TokenResponse>> reissue(@Valid @RequestBody TokenRefreshRequest request) {
+        TokenResponse response = authService.reissue(request.refreshToken());
+        return ResponseEntity.ok(ApiResponse.ok(response));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody TokenRefreshRequest request) {
+        authService.logout(request.refreshToken());
+        return ResponseEntity.ok(ApiResponse.ok());
     }
 }
