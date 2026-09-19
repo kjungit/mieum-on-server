@@ -1,6 +1,6 @@
 # domain 패키지 공통 컨벤션
 
-이 아래 각 하위 디렉토리(`user`, `child`, `product`, `ingredient`, `ocr`, `analysis`, `activity`)는 하나의 기능(도메인) 단위 패키지다. 도메인별 상세 내용은 각 디렉토리의 `CLAUDE.md`를 참고하고, 여기서는 모든 도메인에 공통으로 적용되는 규칙만 다룬다.
+이 아래 각 하위 디렉토리(`user`, `child`, `product`, `ingredient`, `ocr`, `analysis`, `activity`, `chat`)는 하나의 기능(도메인) 단위 패키지다. 도메인별 상세 내용은 각 디렉토리의 `CLAUDE.md`를 참고하고, 여기서는 모든 도메인에 공통으로 적용되는 규칙만 다룬다.
 
 ## 패키지 내부 구조
 

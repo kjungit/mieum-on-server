@@ -11,6 +11,7 @@ global/
 ├── common/       BaseEntity, 공통 API 응답 래퍼, 공통 유틸
 ├── security/     인증/인가 (JWT)
 ├── storage/      ImageStorage 추상화 — 로컬 개발용 LocalFileImageStorage, 운영 구현체(S3 등)는 나중에 교체
+├── foodqr/       FoodQrClient 추상화 — foodqr.vendor=portal이면 PortalFoodQrClient, none(기본값)이면 NotConfiguredFoodQrClient
 ├── ocr/          OcrClient 추상화 — ocr.vendor=clova면 ClovaOcrClient, none(기본값)이면 NotConfiguredOcrClient
 └── ai/           AiExplanationClient/ChatCompletionClient/EmbeddingClient 추상화 — ai.vendor=gemini면 Gemini* 구현체, none(기본값)이면 NotConfigured*
 ```
@@ -27,5 +28,5 @@ global/
 `spring-boot-starter-data-jpa`, PostgreSQL 드라이버, `spring-boot-starter-validation`, Lombok을 추가해뒀다. 테스트는 H2(`testRuntimeOnly`)로 컨텍스트를 띄운다 (`src/test/resources/application.yaml`).
 
 - `src/main/resources/application.yaml`의 `spring.datasource`는 `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` 환경변수를 읽는다. 실제 값은 `.env`/배포 환경에만 두고 커밋하지 않는다.
-- `spring.jpa.hibernate.ddl-auto: validate`로 안전하게 잡아뒀다 — Hibernate가 스키마를 자동으로 바꾸지 않는다. 실제 DB에는 마이그레이션 도구(Flyway/Liquibase 등)로 스키마를 만들어야 한다. **아직 마이그레이션 도구는 도입되어 있지 않다 — Entity를 실제 DB에 반영하기 전에 결정해야 한다.**
+- `spring.jpa.hibernate.ddl-auto: validate`로 안전하게 잡아뒀다 — Hibernate가 스키마를 자동으로 바꾸지 않는다. 실제 스키마는 **Flyway 마이그레이션**(`src/main/resources/db/migration`)으로 만든다. Entity를 바꾸면 마이그레이션도 함께 추가한다. 단, 테스트는 H2 + `flyway.enabled=false`라 마이그레이션이 실행되지 않으므로, 마이그레이션 자체는 PostgreSQL에 직접 적용해 확인해야 한다.
 - `spring.jpa.open-in-view: false` — 트랜잭션 밖(뷰/직렬화 시점)에서 지연 로딩이 일어나지 않게 막아둔 것. 지연 로딩이 필요한 데이터는 Service 트랜잭션 안에서 미리 조회해서 DTO로 변환한다.
