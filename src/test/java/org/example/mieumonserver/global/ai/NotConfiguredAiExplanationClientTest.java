@@ -13,7 +13,7 @@ class NotConfiguredAiExplanationClientTest {
     void 호출하면_설정되지_않았다는_예외를_던진다() {
         NotConfiguredAiExplanationClient client = new NotConfiguredAiExplanationClient();
         AiExplanationPrompt prompt =
-                new AiExplanationPrompt("제품", "GREEN", false, List.of(), List.of(), List.of(), List.of());
+                new AiExplanationPrompt("제품", "GREEN", false, List.of(), List.of(), List.of(), List.of(), List.of());
 
         assertThatThrownBy(() -> client.explain(prompt))
                 .isInstanceOf(BusinessException.class)

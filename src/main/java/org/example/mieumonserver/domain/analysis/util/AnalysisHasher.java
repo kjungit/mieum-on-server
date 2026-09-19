@@ -8,6 +8,7 @@ import java.util.stream.Stream;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.CautionFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.IngredientAgeFindingResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.NutritionFindingResponse;
 
 /**
  * AI 설명 캐시 키 = product_id + 구조화된 분석결과 조합의 해시 — 기획서 v1 §11.1 이슈#9.
@@ -41,6 +42,9 @@ public final class AnalysisHasher {
         sb.append(";cautionFindings=")
                 .append(sortedJoin(analysis.cautionFindings().stream()
                         .map(AnalysisHasher::cautionFindingKey)));
+        sb.append(";nutritionFindings=")
+                .append(sortedJoin(analysis.nutritionFindings().stream()
+                        .map(AnalysisHasher::nutritionFindingKey)));
         return sb.toString();
     }
 
@@ -50,6 +54,11 @@ public final class AnalysisHasher {
 
     private static String cautionFindingKey(CautionFindingResponse finding) {
         return finding.ingredientId() + ":" + finding.ruleType() + ":" + finding.severity();
+    }
+
+    /** 측정값은 넣지 않는다 — 같은 임계치를 넘었다는 사실이 같으면 설명도 같아서 캐시를 재사용할 수 있다. */
+    private static String nutritionFindingKey(NutritionFindingResponse finding) {
+        return finding.nutrient() + ":" + finding.basis() + ":" + finding.severity();
     }
 
     private static String sortedJoin(Stream<String> stream) {

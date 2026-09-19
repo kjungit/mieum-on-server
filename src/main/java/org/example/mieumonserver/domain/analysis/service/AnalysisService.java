@@ -14,16 +14,20 @@ import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.CautionFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.EvidenceResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.IngredientAgeFindingResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.NutritionFindingResponse;
+import org.example.mieumonserver.domain.analysis.util.NutritionEvaluator;
 import org.example.mieumonserver.domain.child.dto.response.ChildAllergyResponse;
 import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
 import org.example.mieumonserver.domain.child.entity.AllergyStatus;
 import org.example.mieumonserver.domain.child.service.ChildAllergyService;
 import org.example.mieumonserver.domain.child.service.ChildService;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientRule;
+import org.example.mieumonserver.domain.ingredient.entity.NutritionThreshold;
 import org.example.mieumonserver.domain.ingredient.entity.RuleType;
 import org.example.mieumonserver.domain.ingredient.entity.Severity;
 import org.example.mieumonserver.domain.ingredient.repository.AnalysisEvidenceRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRuleRepository;
+import org.example.mieumonserver.domain.ingredient.repository.NutritionThresholdRepository;
 import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
@@ -53,18 +57,21 @@ public class AnalysisService {
     private final ProductService productService;
     private final IngredientRuleRepository ingredientRuleRepository;
     private final AnalysisEvidenceRepository analysisEvidenceRepository;
+    private final NutritionThresholdRepository nutritionThresholdRepository;
 
     public AnalysisService(
             ChildService childService,
             ChildAllergyService childAllergyService,
             ProductService productService,
             IngredientRuleRepository ingredientRuleRepository,
-            AnalysisEvidenceRepository analysisEvidenceRepository) {
+            AnalysisEvidenceRepository analysisEvidenceRepository,
+            NutritionThresholdRepository nutritionThresholdRepository) {
         this.childService = childService;
         this.childAllergyService = childAllergyService;
         this.productService = productService;
         this.ingredientRuleRepository = ingredientRuleRepository;
         this.analysisEvidenceRepository = analysisEvidenceRepository;
+        this.nutritionThresholdRepository = nutritionThresholdRepository;
     }
 
     public AnalysisResponse analyze(Long userId, Long childId, Long productId) {
@@ -86,8 +93,9 @@ public class AnalysisService {
 
         AgeAnalysisResponse age = evaluateAge(rules, child, product, ingredientNames, evidencesByRuleId);
         List<CautionFindingResponse> cautionFindings = evaluateCaution(rules, ingredientNames, evidencesByRuleId);
+        List<NutritionFindingResponse> nutritionFindings = evaluateNutrition(product, child.ageMonths());
 
-        Severity overallGrade = computeOverallGrade(age, allergyWarnings, cautionFindings);
+        Severity overallGrade = computeOverallGrade(age, allergyWarnings, cautionFindings, nutritionFindings);
 
         return new AnalysisResponse(
                 product.name(),
@@ -98,6 +106,7 @@ public class AnalysisService {
                 allergyWarnings,
                 allergyNeedsReview,
                 cautionFindings,
+                nutritionFindings,
                 product.nutrition(),
                 AnalysisDisclaimer.SHORT);
     }
@@ -216,14 +225,30 @@ public class AnalysisService {
                 .toList();
     }
 
+    /**
+     * 나트륨/당류는 원재료 목록이 아니라 제품 영양성분 수치로 판정하므로 규칙(IngredientRule)이
+     * 아니라 별도의 임계치 테이블을 쓴다. 영양정보가 없는 제품은 평가 대상이 아니다.
+     */
+    private List<NutritionFindingResponse> evaluateNutrition(ProductDetailResponse product, int ageMonths) {
+        if (product.nutrition() == null) {
+            return List.of();
+        }
+        List<NutritionThreshold> thresholds = nutritionThresholdRepository.findApplicable(ageMonths);
+        return NutritionEvaluator.evaluate(product.nutrition(), ageMonths, thresholds);
+    }
+
     private Severity computeOverallGrade(
-            AgeAnalysisResponse age, List<AllergyFindingResponse> allergyWarnings, List<CautionFindingResponse> cautionFindings) {
+            AgeAnalysisResponse age,
+            List<AllergyFindingResponse> allergyWarnings,
+            List<CautionFindingResponse> cautionFindings,
+            List<NutritionFindingResponse> nutritionFindings) {
         if (age.manufacturerWarning() || !allergyWarnings.isEmpty()) {
             return Severity.RED;
         }
         List<Severity> ruleSeverities = new ArrayList<>();
         age.ingredientFindings().forEach(finding -> ruleSeverities.add(finding.severity()));
         cautionFindings.forEach(finding -> ruleSeverities.add(finding.severity()));
+        nutritionFindings.forEach(finding -> ruleSeverities.add(finding.severity()));
 
         if (ruleSeverities.contains(Severity.RED)) {
             return Severity.RED;
