@@ -31,7 +31,7 @@ public class SecurityConfig {
      * <p>조회(GET)는 막지 않으므로 메서드까지 함께 지정한다.
      */
     private static final String[] ADMIN_WRITE_PATTERNS = {
-        "/api/ingredients/**", "/api/ingredient-rules/**", "/api/products/**"
+        "/api/ingredients/**", "/api/ingredient-rules/**", "/api/nutrition-thresholds/**", "/api/products/**"
     };
 
     private final JwtTokenProvider jwtTokenProvider;
