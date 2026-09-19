@@ -8,6 +8,7 @@ import org.example.mieumonserver.domain.ingredient.repository.IngredientReposito
 import org.example.mieumonserver.domain.product.dto.request.ProductCreateRequest;
 import org.example.mieumonserver.domain.product.dto.request.ProductUpdateRequest;
 import org.example.mieumonserver.domain.product.dto.response.NutritionResponse;
+import org.example.mieumonserver.domain.product.dto.response.ProductCategoryResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
@@ -61,16 +62,29 @@ public class ProductService {
         return ProductSummaryResponse.from(productRepository.save(product));
     }
 
-    public List<ProductSummaryResponse> list(String keyword, String barcode) {
+    /**
+     * 바코드는 제품을 하나로 특정하므로 다른 조건보다 우선한다. 나머지 둘은 함께 걸 수 있다
+     * (예: 특정 카테고리 안에서 이름 검색). 빈 문자열은 조건을 걸지 않은 것으로 본다 —
+     * 프론트가 입력값을 비웠을 때 결과가 0건이 되지 않게 한다.
+     */
+    public List<ProductSummaryResponse> list(String keyword, String barcode, String category) {
         List<Product> products;
         if (barcode != null && !barcode.isBlank()) {
             products = productRepository.findByBarcode(barcode).map(List::of).orElseGet(List::of);
-        } else if (keyword != null && !keyword.isBlank()) {
-            products = productRepository.searchByKeyword(keyword);
         } else {
-            products = productRepository.findAll();
+            products = productRepository.search(blankToNull(keyword), blankToNull(category));
         }
         return products.stream().map(ProductSummaryResponse::from).toList();
+    }
+
+    public List<ProductCategoryResponse> listCategories() {
+        return productRepository.findCategoryCounts().stream()
+                .map(count -> new ProductCategoryResponse(count.getCategory(), count.getProductCount()))
+                .toList();
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     public List<ProductSummaryResponse> getSummaries(List<Long> productIds) {

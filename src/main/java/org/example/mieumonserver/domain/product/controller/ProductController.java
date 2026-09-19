@@ -7,6 +7,7 @@ import org.example.mieumonserver.domain.product.dto.request.ProductCreateRequest
 import org.example.mieumonserver.domain.product.dto.request.ProductIngredientAddRequest;
 import org.example.mieumonserver.domain.product.dto.request.ProductUpdateRequest;
 import org.example.mieumonserver.domain.product.dto.response.NutritionResponse;
+import org.example.mieumonserver.domain.product.dto.response.ProductCategoryResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
@@ -51,8 +52,19 @@ public class ProductController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<ProductSummaryResponse>>> list(
-            @RequestParam(required = false) String keyword, @RequestParam(required = false) String barcode) {
-        return ResponseEntity.ok(ApiResponse.ok(productService.list(keyword, barcode)));
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String barcode,
+            @RequestParam(required = false) String category) {
+        return ResponseEntity.ok(ApiResponse.ok(productService.list(keyword, barcode, category)));
+    }
+
+    /**
+     * {@code /{productId}}보다 먼저 선언했지만, 매핑 우선순위는 선언 순서가 아니라 패턴의
+     * 구체성으로 정해진다 — 리터럴 경로가 경로 변수보다 먼저 매칭된다.
+     */
+    @GetMapping("/categories")
+    public ResponseEntity<ApiResponse<List<ProductCategoryResponse>>> listCategories() {
+        return ResponseEntity.ok(ApiResponse.ok(productService.listCategories()));
     }
 
     @GetMapping("/{productId}")
