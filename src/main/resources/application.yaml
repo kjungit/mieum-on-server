@@ -33,3 +33,9 @@ ai:
     api-key: ${GEMINI_API_KEY:}
     embedding-model: ${GEMINI_EMBEDDING_MODEL:text-embedding-004}
     chat-model: ${GEMINI_CHAT_MODEL:gemini-2.0-flash}
+
+foodqr:
+  vendor: ${FOODQR_VENDOR:none} # none | portal
+  portal:
+    base-url: ${FOODQR_BASE_URL:https://foodqr.kr/openapi/service}
+    access-key: ${MFDS_FOODQR_SERVICE_KEY:}
