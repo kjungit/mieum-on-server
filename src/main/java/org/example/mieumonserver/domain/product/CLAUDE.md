@@ -15,7 +15,7 @@
 
 ## 확정된 사항 (실측 완료)
 
-- `NUTRITIONS.basis`: 푸드QR API(`ntrtnIndctCd`) 실측 결과 기준이 **"총 내용량당"**으로 내려온다. `PER_100G`/`PER_SERVING` 어디에도 해당하지 않아 `PER_TOTAL`을 추가했다. `PER_TOTAL`일 때는 `total_content`/`total_content_unit` 없이는 수치(예: "235kcal")가 해석 불가능하므로 반드시 함께 저장한다 — 이 두 컬럼은 `V4__add_nutrition_total_content.sql`에서 추가했다.
+- `NUTRITIONS.basis`: 푸드QR API(`ntrtnIndctCd`) 실측 결과 기준이 **"총 내용량당"**으로 내려온다. `PER_100G`/`PER_SERVING` 어디에도 해당하지 않아 `PER_TOTAL`을 추가했다. `PER_TOTAL`일 때는 `total_content`/`total_content_unit` 없이는 수치(예: "235kcal")가 해석 불가능하므로 반드시 함께 저장한다 — 이 두 컬럼은 `V9__add_nutrition_total_content.sql`에서 추가했다 — 이 브랜치의 베이스(`feature/external-api-base`)가 이미 `V5`를 쓰고 있어 원래 `V4`로는 Flyway 순서 오류가 나서 번호를 다시 매겼다.
 - **실제 API 소스**: 기획서 v1 §11.3이 후보로 적어둔 data.go.kr(15143798)이 아니라, 실제 발급받은 서비스키는 **푸드QR 포털(portal.foodqr.kr, 호출은 foodqr.kr/openapi/service)** 전용이다. `global/foodqr/PortalFoodQrClient`가 이 API를 호출한다.
 
 ## 컨벤션

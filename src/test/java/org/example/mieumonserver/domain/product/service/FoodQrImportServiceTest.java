@@ -8,11 +8,9 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
-import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientAliasRepository;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
 import org.example.mieumonserver.domain.product.entity.Nutrition;
 import org.example.mieumonserver.domain.product.entity.NutritionBasis;
@@ -51,10 +49,7 @@ class FoodQrImportServiceTest {
     private NutritionRepository nutritionRepository;
 
     @Mock
-    private IngredientRepository ingredientRepository;
-
-    @Mock
-    private IngredientAliasRepository ingredientAliasRepository;
+    private IngredientService ingredientService;
 
     private FoodQrImportService foodQrImportService;
 
@@ -65,8 +60,7 @@ class FoodQrImportServiceTest {
                 productRepository,
                 productIngredientRepository,
                 nutritionRepository,
-                ingredientRepository,
-                ingredientAliasRepository);
+                ingredientService);
     }
 
     @Test
@@ -94,12 +88,7 @@ class FoodQrImportServiceTest {
             ReflectionTestUtils.setField(saved, "id", 10L);
             return saved;
         });
-        when(ingredientRepository.findAll())
-                .thenReturn(List.of(
-                        ingredientOf(1L, "설탕", IngredientType.ETC),
-                        ingredientOf(2L, "고추장", IngredientType.ETC),
-                        ingredientOf(3L, "대두", IngredientType.ALLERGEN)));
-        when(ingredientAliasRepository.findAll()).thenReturn(List.of());
+        when(ingredientService.ingredientIdLookup()).thenReturn(Map.of("설탕", 1L, "고추장", 2L, "대두", 3L));
 
         Optional<ProductSummaryResponse> result = foodQrImportService.importByBarcode("8801045121086");
 
@@ -153,10 +142,37 @@ class FoodQrImportServiceTest {
         verify(productRepository, never()).save(any());
     }
 
-    private Ingredient ingredientOf(Long id, String name, IngredientType type) {
-        Ingredient ingredient =
-                Ingredient.builder().name(name).type(type).build();
-        ReflectionTestUtils.setField(ingredient, "id", id);
-        return ingredient;
+    /**
+     * 포털 API가 영양성분 항목 이름(nirwmtNm)을 비워서 내려주는 경우를 재현한다 — 이름이
+     * null인 항목이 섞여도 Set.contains(null)에서 NPE가 나면 안 되고, 나머지 인식 가능한
+     * 영양성분으로 저장을 계속해야 한다.
+     */
+    @Test
+    void 영양성분_이름이_없는_항목이_섞여도_NPE_없이_나머지를_저장한다() {
+        FoodQrProduct data = new FoodQrProduct(
+                "테스트 제품",
+                "테스트 제조사",
+                "기타",
+                "999",
+                null,
+                List.of(),
+                List.of(
+                        new FoodQrNutrient(null, BigDecimal.valueOf(1), "g"),
+                        new FoodQrNutrient("열량", BigDecimal.valueOf(100), "kcal")),
+                BigDecimal.valueOf(50),
+                "g");
+        when(foodQrClient.findByBarcode("2222222222222")).thenReturn(Optional.of(data));
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> {
+            Product saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 11L);
+            return saved;
+        });
+
+        Optional<ProductSummaryResponse> result = foodQrImportService.importByBarcode("2222222222222");
+
+        assertThat(result).isPresent();
+        ArgumentCaptor<Nutrition> nutritionCaptor = ArgumentCaptor.forClass(Nutrition.class);
+        verify(nutritionRepository).save(nutritionCaptor.capture());
+        assertThat(nutritionCaptor.getValue().getCalories()).isEqualTo(100);
     }
 }

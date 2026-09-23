@@ -139,9 +139,29 @@ public class PortalFoodQrClient implements FoodQrClient {
         return List.of(item);
     }
 
+    /**
+     * 숫자 필드를 안전하게 뽑는다. {@code decimalValue()}를 숫자가 아닌 노드(예: 문자열로
+     * 내려온 값)에 그대로 쓰면 코어션 예외를 던져 {@link #call}의 {@code catch}로도 못 잡고
+     * 요청 전체가 500이 된다 — 포털 API의 XML→JSON 변환이 필드 타입까지 들쭉날쭉할 수 있어
+     * 숫자로 못 읽으면 예외 대신 이 필드만 판정 불가(null)로 건너뛴다.
+     */
     private BigDecimal decimal(JsonNode item, String field) {
         JsonNode value = item.path(field);
-        return value.isMissingNode() || value.isNull() ? null : value.decimalValue();
+        if (value.isMissingNode() || value.isNull()) {
+            return null;
+        }
+        if (value.isNumber()) {
+            return value.decimalValue();
+        }
+        String text = value.asString(null);
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(text.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private String stripHtml(String html) {

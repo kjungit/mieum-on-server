@@ -120,6 +120,48 @@ class PortalFoodQrClientTest {
         server.verify();
     }
 
+    /**
+     * 포털 API의 XML→JSON 변환이 숫자 필드를 문자열로 내려주는 경우를 재현한다 — 코어션
+     * 예외로 요청 전체가 실패하면 안 되고, 그 필드만 판정 불가(null)로 건너뛰어야 한다.
+     */
+    @Test
+    void 숫자_필드가_문자열로_와도_예외_없이_해당_필드만_건너뛴다() {
+        server.expect(requestTo(containsString("/qr1001/F001")))
+                .andRespond(withSuccess(
+                        """
+                        {"response":{"header":{"resultCode":"0000","resultMsg":"OK"},
+                         "body":{"items":{"item":{"prdctNm":"테스트 제품","bzentyNm":"테스트 제조사",
+                         "foodTypeCdNm":"기타"}}}}}
+                        """,
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/qr1007/F007")))
+                .andRespond(withSuccess(
+                        """
+                        {"response":{"header":{"resultCode":"0000","resultMsg":"OK"},"body":{"items":""}}}
+                        """,
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/qr1008/F008")))
+                .andRespond(withSuccess(
+                        """
+                        {"response":{"header":{"resultCode":"0000","resultMsg":"OK"},
+                         "body":{"items":{"item":{"nirwmtNm":"열량","cta":"이상값","igrdUcd":"kcal"}}}}}
+                        """,
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(containsString("/qr1009/F009")))
+                .andRespond(withSuccess(
+                        """
+                        {"response":{"header":{"resultCode":"0000","resultMsg":"OK"},"body":{"items":""}}}
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        Optional<FoodQrProduct> result = client.findByBarcode("8801045121086");
+
+        assertThat(result).isPresent();
+        assertThat(result.get().nutrients()).hasSize(1);
+        assertThat(result.get().nutrients().get(0).amount()).isNull();
+        server.verify();
+    }
+
     @Test
     void 응답_결과코드가_실패면_예외를_던진다() {
         server.expect(requestTo(containsString("/qr1001/F001")))

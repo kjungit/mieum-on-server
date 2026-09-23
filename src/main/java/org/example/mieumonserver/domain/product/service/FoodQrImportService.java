@@ -3,7 +3,6 @@ package org.example.mieumonserver.domain.product.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -11,8 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientAliasRepository;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.ingredient.util.IngredientNameMatcher;
 import org.example.mieumonserver.domain.ocr.util.IngredientTextParser;
 import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
@@ -47,22 +45,19 @@ public class FoodQrImportService {
     private final ProductRepository productRepository;
     private final ProductIngredientRepository productIngredientRepository;
     private final NutritionRepository nutritionRepository;
-    private final IngredientRepository ingredientRepository;
-    private final IngredientAliasRepository ingredientAliasRepository;
+    private final IngredientService ingredientService;
 
     public FoodQrImportService(
             FoodQrClient foodQrClient,
             ProductRepository productRepository,
             ProductIngredientRepository productIngredientRepository,
             NutritionRepository nutritionRepository,
-            IngredientRepository ingredientRepository,
-            IngredientAliasRepository ingredientAliasRepository) {
+            IngredientService ingredientService) {
         this.foodQrClient = foodQrClient;
         this.productRepository = productRepository;
         this.productIngredientRepository = productIngredientRepository;
         this.nutritionRepository = nutritionRepository;
-        this.ingredientRepository = ingredientRepository;
-        this.ingredientAliasRepository = ingredientAliasRepository;
+        this.ingredientService = ingredientService;
     }
 
     /**
@@ -110,7 +105,7 @@ public class FoodQrImportService {
             return;
         }
 
-        Map<String, Long> ingredientIdByText = buildIngredientIdLookup();
+        Map<String, Long> ingredientIdByText = ingredientService.ingredientIdLookup();
         Set<Long> added = new HashSet<>();
         List<ProductIngredient> toSave = new ArrayList<>();
         int order = 0;
@@ -130,7 +125,7 @@ public class FoodQrImportService {
 
     private void saveNutrition(Product product, FoodQrProduct data) {
         Map<String, FoodQrNutrient> byName = data.nutrients().stream()
-                .filter(n -> IMPORT_NUTRIENT_NAMES.contains(n.name()))
+                .filter(n -> n.name() != null && IMPORT_NUTRIENT_NAMES.contains(n.name()))
                 .collect(Collectors.toMap(FoodQrNutrient::name, n -> n, (first, second) -> first));
         if (byName.isEmpty()) {
             return;
@@ -161,16 +156,4 @@ public class FoodQrImportService {
         return nutrient == null ? null : nutrient.amount();
     }
 
-    /**
-     * 이름/별칭 → 성분 ID 맵. {@code RawIngredientScanService.buildIngredientIdLookup()}과
-     * 동일한 방식(findAll 2회)이다 — 성분 마스터가 커지면 함께 인덱스 조회로 바꿔야 한다.
-     */
-    private Map<String, Long> buildIngredientIdLookup() {
-        Map<String, Long> lookup = new HashMap<>();
-        ingredientRepository.findAll().forEach(ingredient -> lookup.put(ingredient.getName().trim(), ingredient.getId()));
-        ingredientAliasRepository
-                .findAll()
-                .forEach(alias -> lookup.put(alias.getAliasName().trim(), alias.getIngredient().getId()));
-        return lookup;
-    }
 }
