@@ -8,12 +8,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.example.mieumonserver.domain.child.service.ChildService;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientAliasRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanResponse;
 import org.example.mieumonserver.domain.ocr.entity.RawIngredientScan;
 import org.example.mieumonserver.domain.ocr.entity.RawIngredientScanItem;
@@ -55,7 +56,7 @@ class RawIngredientScanServiceTest {
     private IngredientRepository ingredientRepository;
 
     @Mock
-    private IngredientAliasRepository ingredientAliasRepository;
+    private IngredientService ingredientService;
 
     private RawIngredientScanService rawIngredientScanService;
 
@@ -68,7 +69,7 @@ class RawIngredientScanServiceTest {
                 rawIngredientScanRepository,
                 rawIngredientScanItemRepository,
                 ingredientRepository,
-                ingredientAliasRepository);
+                ingredientService);
     }
 
     @Test
@@ -77,8 +78,7 @@ class RawIngredientScanServiceTest {
         when(imageStorage.upload(image)).thenReturn("/uploads/raw.jpg");
         when(ocrClient.extractText(image)).thenReturn("정제수, 우유, XX농축액");
         Ingredient milk = ingredientOf(1L, "우유");
-        when(ingredientRepository.findAll()).thenReturn(List.of(milk));
-        when(ingredientAliasRepository.findAll()).thenReturn(List.of());
+        when(ingredientService.ingredientIdLookup()).thenReturn(Map.of("우유", 1L));
         when(rawIngredientScanRepository.save(any(RawIngredientScan.class))).thenAnswer(invocation -> {
             RawIngredientScan saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 100L);
@@ -101,8 +101,7 @@ class RawIngredientScanServiceTest {
         MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "data".getBytes());
         when(imageStorage.upload(image)).thenReturn("/uploads/raw.jpg");
         when(ocrClient.extractText(image)).thenReturn("");
-        when(ingredientRepository.findAll()).thenReturn(List.of());
-        when(ingredientAliasRepository.findAll()).thenReturn(List.of());
+        when(ingredientService.ingredientIdLookup()).thenReturn(Map.of());
         when(rawIngredientScanRepository.save(any(RawIngredientScan.class))).thenAnswer(invocation -> {
             RawIngredientScan saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 100L);
