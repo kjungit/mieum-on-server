@@ -23,7 +23,10 @@ import org.example.mieumonserver.domain.ocr.entity.RawIngredientScan;
 import org.example.mieumonserver.domain.ocr.entity.RawIngredientScanItem;
 import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanItemRepository;
 import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanRepository;
+import org.example.mieumonserver.domain.user.entity.OauthProvider;
 import org.example.mieumonserver.domain.user.entity.User;
+import org.example.mieumonserver.domain.user.entity.UserOauthAccount;
+import org.example.mieumonserver.domain.user.repository.UserOauthAccountRepository;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
 import org.example.mieumonserver.global.storage.ImageStorage;
 import org.junit.jupiter.api.Test;
@@ -48,6 +51,9 @@ class WithdrawnUserPurgeJobTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private UserOauthAccountRepository userOauthAccountRepository;
 
     @Autowired
     private ChildRepository childRepository;
@@ -155,6 +161,29 @@ class WithdrawnUserPurgeJobTest {
 
         // DB 행만 지우고 파일을 남기면 파기가 되지 않는다.
         verify(imageStorage).delete("/uploads/scan.jpg");
+    }
+
+    /**
+     * user_oauth_accounts.user_id는 users(id)에 FK가 걸려 있다(소셜 로그인 기능 자체는 아직
+     * 없어도 테이블은 이미 있다) — 이 행을 안 지우고 userRepository.deleteById만 부르면 FK
+     * 위반으로 파기 전체가 실패해 탈퇴 회원이 계속 WITHDRAWN 상태로 남는다.
+     */
+    @Test
+    void 연동된_소셜_로그인_계정도_함께_지운다() {
+        Long userId = withdrawnUserWithData(RETENTION_DAYS + 1);
+        User user = userRepository.findById(userId).orElseThrow();
+        userOauthAccountRepository.save(UserOauthAccount.builder()
+                .user(user)
+                .provider(OauthProvider.KAKAO)
+                .providerUserId("kakao-1")
+                .build());
+        flush();
+
+        purgeJob.purgeExpired(LocalDateTime.now());
+        flush();
+
+        assertThat(userRepository.findById(userId)).isEmpty();
+        assertThat(userOauthAccountRepository.findAll()).isEmpty();
     }
 
     /** 탈퇴한 지 {@code withdrawnDaysAgo}일 지난 회원과 그에 매달린 개인정보 일습을 만든다. */
