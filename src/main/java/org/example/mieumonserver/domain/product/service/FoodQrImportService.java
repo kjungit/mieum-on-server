@@ -26,6 +26,7 @@ import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.foodqr.FoodQrClient;
 import org.example.mieumonserver.global.foodqr.FoodQrNutrient;
 import org.example.mieumonserver.global.foodqr.FoodQrProduct;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,14 +80,26 @@ public class FoodQrImportService {
         }
 
         FoodQrProduct data = fetched.get();
-        Product product = productRepository.save(Product.builder()
-                .barcode(barcode)
-                .name(data.name())
-                .manufacturer(data.manufacturer())
-                .category(data.category())
-                .source(ProductSource.MFDS_API)
-                .externalId(data.externalId())
-                .build());
+        Product product;
+        try {
+            // barcode UNIQUE 제약 때문에, 아직 없던 같은 바코드를 두 요청이 거의 동시에 조회하면
+            // 둘 다 캐시 미스로 보고 여기까지 와서 같은 barcode로 저장을 시도할 수 있다.
+            // IDENTITY 전략이라 save()가 즉시 INSERT를 실행하므로 여기서 바로 잡힌다 — 그러지
+            // 않으면 ProductService.list()가 문서화한 "실패해도 빈 리스트로 폴백"이 깨지고 500이
+            // 된다. 진 쪽은 이번 요청에서는 그냥 빈 값으로 폴백하고, 다음 조회부터는 이긴 쪽이
+            // 저장한 제품을 자체 DB 조회로 찾게 된다.
+            product = productRepository.save(Product.builder()
+                    .barcode(barcode)
+                    .name(data.name())
+                    .manufacturer(data.manufacturer())
+                    .category(data.category())
+                    .source(ProductSource.MFDS_API)
+                    .externalId(data.externalId())
+                    .build());
+        } catch (DataIntegrityViolationException e) {
+            log.warn("푸드QR 임포트 동시성 충돌: barcode={}", barcode);
+            return Optional.empty();
+        }
 
         saveIngredients(product, data);
         saveNutrition(product, data);

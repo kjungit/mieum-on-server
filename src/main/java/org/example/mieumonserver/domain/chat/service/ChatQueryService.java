@@ -3,7 +3,9 @@ package org.example.mieumonserver.domain.chat.service;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import org.example.mieumonserver.domain.analysis.dto.response.AgeAnalysisResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.AllergyFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
@@ -26,6 +28,7 @@ import org.example.mieumonserver.global.ai.ChatCompletionClient;
 import org.example.mieumonserver.global.ai.ChatPrompt;
 import org.example.mieumonserver.global.ai.EmbeddingClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -65,7 +68,14 @@ public class ChatQueryService {
         this.chatAnswerCacheWriter = chatAnswerCacheWriter;
     }
 
-    @Transactional
+    /**
+     * 캐시 미스 시 Gemini를 두 번(임베딩+답변) 순차 호출한다 — 수 초가 걸릴 수 있는 이 외부
+     * 호출 동안 DB 커넥션을 물고 있으면 안 된다(KnowledgeIndexingService.reindexAll()과 같은
+     * 이유). NOT_SUPPORTED로 클래스 레벨 readOnly 트랜잭션을 걷어내면, analysisService.analyze()
+     * 호출과 캐시 조회/저장은 각자(analyze()는 자기 트랜잭션, 캐시 저장은 ChatAnswerCacheWriter의
+     * REQUIRES_NEW)로 알아서 트랜잭션을 열고 닫는다.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ChatAnswerResponse ask(Long userId, ChatAskRequest request) {
         ChatIntent intent = ChatIntentClassifier.classify(request.message(), request.childId(), request.productId());
         if (intent == ChatIntent.NEEDS_CONTEXT) {
@@ -122,17 +132,20 @@ public class ChatQueryService {
         return new ChatAnswerResponse(answerText, intent, citedEvidences, false);
     }
 
+    /**
+     * 캐시 히트(외부 호출 없는 빠른 경로)에서 인용 청크를 ID당 findById로 하나씩 조회하면
+     * TOP_K(5)번 SELECT가 나간다 — findAllById 한 번으로 모아서 조회한다.
+     */
     private ChatAnswerResponse toCachedResponse(ChatAnswerCache cached, ChatIntent intent) {
-        List<EvidenceResponse> citedEvidences = parseCitedChunkIds(cached.getCitedChunkIds()).stream()
-                .map(this::findChunk)
-                .flatMap(Optional::stream)
+        List<Long> chunkIds = parseCitedChunkIds(cached.getCitedChunkIds());
+        Map<Long, KnowledgeChunk> chunksById = knowledgeChunkRepository.findAllById(chunkIds).stream()
+                .collect(Collectors.toMap(KnowledgeChunk::getId, chunk -> chunk));
+        List<EvidenceResponse> citedEvidences = chunkIds.stream()
+                .map(chunksById::get)
+                .filter(Objects::nonNull)
                 .map(chunk -> new EvidenceResponse(chunk.getId(), chunk.getTitle(), chunk.getSourceOrg(), chunk.getSourceUrl()))
                 .toList();
         return new ChatAnswerResponse(cached.getAnswerText(), intent, citedEvidences, true);
-    }
-
-    private Optional<KnowledgeChunk> findChunk(Long id) {
-        return knowledgeChunkRepository.findById(id);
     }
 
     private List<Long> parseCitedChunkIds(String citedChunkIds) {

@@ -17,6 +17,7 @@ import org.example.mieumonserver.domain.chat.dto.request.ChatAskRequest;
 import org.example.mieumonserver.domain.chat.dto.response.ChatAnswerResponse;
 import org.example.mieumonserver.domain.chat.entity.ChatAnswerCache;
 import org.example.mieumonserver.domain.chat.entity.ChatIntent;
+import org.example.mieumonserver.domain.chat.entity.KnowledgeChunk;
 import org.example.mieumonserver.domain.chat.entity.KnowledgeSourceType;
 import org.example.mieumonserver.domain.chat.repository.ChatAnswerCacheRepository;
 import org.example.mieumonserver.domain.chat.repository.KnowledgeChunkRepository;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class ChatQueryServiceTest {
@@ -121,6 +123,43 @@ class ChatQueryServiceTest {
         assertThat(response.cached()).isTrue();
         verify(chatCompletionClient, never()).answer(any());
         verify(embeddingClient, never()).embed(anyString());
+    }
+
+    /**
+     * 캐시 히트 경로에서 인용 청크를 ID마다 findById로 조회하면 TOP_K(5)번까지 SELECT가
+     * 나갈 수 있다 — findAllById로 한 번에 모아 조회해야 한다.
+     */
+    @Test
+    void 캐시_히트_시_인용_청크를_findAllById로_한번에_조회한다() {
+        ChatAnswerCache cached = ChatAnswerCache.builder()
+                .questionHash("hash")
+                .intent(ChatIntent.KNOWLEDGE)
+                .userId(USER_ID)
+                .answerText("캐시된 답변")
+                .citedChunkIds("1,2")
+                .build();
+        when(chatAnswerCacheRepository.findByQuestionHash(anyString())).thenReturn(Optional.of(cached));
+        KnowledgeChunk chunk1 = KnowledgeChunk.builder()
+                .sourceType(KnowledgeSourceType.EVIDENCE)
+                .sourceId(1L)
+                .title("제목1")
+                .content("내용1")
+                .build();
+        ReflectionTestUtils.setField(chunk1, "id", 1L);
+        KnowledgeChunk chunk2 = KnowledgeChunk.builder()
+                .sourceType(KnowledgeSourceType.EVIDENCE)
+                .sourceId(2L)
+                .title("제목2")
+                .content("내용2")
+                .build();
+        ReflectionTestUtils.setField(chunk2, "id", 2L);
+        when(knowledgeChunkRepository.findAllById(List.of(1L, 2L))).thenReturn(List.of(chunk1, chunk2));
+
+        ChatAnswerResponse response = chatQueryService.ask(USER_ID, new ChatAskRequest("MSG가 뭐야?", null, null));
+
+        assertThat(response.citedEvidences()).hasSize(2);
+        verify(knowledgeChunkRepository).findAllById(List.of(1L, 2L));
+        verify(knowledgeChunkRepository, never()).findById(any());
     }
 
     @Test

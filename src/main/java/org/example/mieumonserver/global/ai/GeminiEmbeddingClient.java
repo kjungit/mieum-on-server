@@ -56,7 +56,7 @@ public class GeminiEmbeddingClient implements EmbeddingClient {
             }
             return embedding;
         } catch (RestClientException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "임베딩 생성에 실패했습니다.");
+            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "임베딩 생성에 실패했습니다.", e);
         }
     }
 

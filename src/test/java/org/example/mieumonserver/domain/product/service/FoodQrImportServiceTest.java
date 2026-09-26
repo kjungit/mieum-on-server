@@ -31,6 +31,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -140,6 +141,25 @@ class FoodQrImportServiceTest {
 
         assertThat(result).isEmpty();
         verify(productRepository, never()).save(any());
+    }
+
+    /**
+     * 아직 없던 같은 바코드를 두 요청이 거의 동시에 조회해, 둘 다 캐시 미스로 보고 같은
+     * barcode로 저장을 시도하는 경우를 재현한다 — 진 쪽에서 500이 나면 안 되고 빈 값으로
+     * 폴백해야 한다.
+     */
+    @Test
+    void 동시에_같은_바코드를_임포트하면_예외_없이_빈값을_반환한다() {
+        FoodQrProduct data = new FoodQrProduct(
+                "제품", "제조사", "기타", "999", null, List.of(), List.of(), null, null);
+        when(foodQrClient.findByBarcode("3333333333333")).thenReturn(Optional.of(data));
+        when(productRepository.save(any(Product.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate barcode"));
+
+        Optional<ProductSummaryResponse> result = foodQrImportService.importByBarcode("3333333333333");
+
+        assertThat(result).isEmpty();
+        verify(productIngredientRepository, never()).saveAll(any());
     }
 
     /**

@@ -17,6 +17,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 class GeminiAiExplanationClientTest {
 
@@ -113,6 +114,7 @@ class GeminiAiExplanationClientTest {
 
         assertThatThrownBy(() -> client.explain(prompt()))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("AI 설명 생성에 실패했습니다.");
+                .hasMessageContaining("AI 설명 생성에 실패했습니다.")
+                .hasCauseInstanceOf(RestClientException.class);
     }
 }

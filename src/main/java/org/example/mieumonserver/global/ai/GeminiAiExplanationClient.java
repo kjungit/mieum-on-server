@@ -1,6 +1,5 @@
 package org.example.mieumonserver.global.ai;
 
-import java.util.List;
 import org.example.mieumonserver.global.ai.GeminiContents.GenerateResponse;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
@@ -57,7 +56,7 @@ public class GeminiAiExplanationClient implements AiExplanationClient {
             }
             return text;
         } catch (RestClientException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "AI 설명 생성에 실패했습니다.");
+            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "AI 설명 생성에 실패했습니다.", e);
         }
     }
 
@@ -67,17 +66,11 @@ public class GeminiAiExplanationClient implements AiExplanationClient {
         sb.append("\n제품명: ").append(prompt.productName());
         sb.append("\n종합 등급: ").append(prompt.overallGrade());
         sb.append("\n재확인 필요: ").append(prompt.needsReview());
-        appendList(sb, "알레르기 주의 성분", prompt.allergyWarningIngredients());
-        appendList(sb, "알레르기 재확인 필요 성분", prompt.allergyNeedsReviewIngredients());
-        appendList(sb, "연령 주의", prompt.ageWarnings());
-        appendList(sb, "그 외 주의 성분", prompt.cautionWarnings());
-        appendList(sb, "영양 기준 초과", prompt.nutritionWarnings());
+        GeminiContents.appendList(sb, "알레르기 주의 성분", prompt.allergyWarningIngredients());
+        GeminiContents.appendList(sb, "알레르기 재확인 필요 성분", prompt.allergyNeedsReviewIngredients());
+        GeminiContents.appendList(sb, "연령 주의", prompt.ageWarnings());
+        GeminiContents.appendList(sb, "그 외 주의 성분", prompt.cautionWarnings());
+        GeminiContents.appendList(sb, "영양 기준 초과", prompt.nutritionWarnings());
         return sb.toString();
-    }
-
-    private void appendList(StringBuilder sb, String label, List<String> items) {
-        if (items != null && !items.isEmpty()) {
-            sb.append("\n").append(label).append(": ").append(String.join(", ", items));
-        }
     }
 }
