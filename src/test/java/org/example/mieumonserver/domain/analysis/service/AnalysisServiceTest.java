@@ -396,7 +396,7 @@ class AnalysisServiceTest {
     }
 
     private NutritionResponse per100g(Integer calories, BigDecimal sodium) {
-        return new NutritionResponse(NutritionBasis.PER_100G, calories, null, null, null, null, sodium);
+        return new NutritionResponse(NutritionBasis.PER_100G, calories, null, null, null, null, sodium, null, null);
     }
 
     private NutritionThreshold sodiumThreshold(double value) {
