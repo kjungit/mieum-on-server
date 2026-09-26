@@ -31,16 +31,19 @@ public class ProductService {
     private final ProductIngredientRepository productIngredientRepository;
     private final NutritionRepository nutritionRepository;
     private final IngredientRepository ingredientRepository;
+    private final FoodQrImportService foodQrImportService;
 
     public ProductService(
             ProductRepository productRepository,
             ProductIngredientRepository productIngredientRepository,
             NutritionRepository nutritionRepository,
-            IngredientRepository ingredientRepository) {
+            IngredientRepository ingredientRepository,
+            FoodQrImportService foodQrImportService) {
         this.productRepository = productRepository;
         this.productIngredientRepository = productIngredientRepository;
         this.nutritionRepository = nutritionRepository;
         this.ingredientRepository = ingredientRepository;
+        this.foodQrImportService = foodQrImportService;
     }
 
     @Transactional
@@ -62,10 +65,19 @@ public class ProductService {
     }
 
     public List<ProductSummaryResponse> list(String keyword, String barcode) {
-        List<Product> products;
         if (barcode != null && !barcode.isBlank()) {
-            products = productRepository.findByBarcode(barcode).map(List::of).orElseGet(List::of);
-        } else if (keyword != null && !keyword.isBlank()) {
+            // 자체 DB에 없으면 푸드QR API로 조회 후 캐싱한다 — 실패해도 예외를 올리지 않고
+            // 기존 동작(빈 리스트)으로 폴백한다 (FoodQrImportService 참고).
+            return productRepository
+                    .findByBarcode(barcode)
+                    .map(product -> List.of(ProductSummaryResponse.from(product)))
+                    .orElseGet(() -> foodQrImportService
+                            .importByBarcode(barcode)
+                            .map(List::of)
+                            .orElseGet(List::of));
+        }
+        List<Product> products;
+        if (keyword != null && !keyword.isBlank()) {
             products = productRepository.searchByKeyword(keyword);
         } else {
             products = productRepository.findAll();
