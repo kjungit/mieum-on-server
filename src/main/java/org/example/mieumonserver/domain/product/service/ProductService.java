@@ -23,6 +23,7 @@ import org.example.mieumonserver.global.exception.ErrorCode;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @Transactional(readOnly = true)
@@ -93,7 +94,7 @@ public class ProductService {
     }
 
     private String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
+        return StringUtils.hasText(value) ? value : null;
     }
 
     public List<ProductSummaryResponse> getSummaries(List<Long> productIds) {
