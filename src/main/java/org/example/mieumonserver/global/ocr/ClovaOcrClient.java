@@ -43,6 +43,14 @@ public class ClovaOcrClient implements OcrClient {
             RestClient.Builder restClientBuilder,
             @Value("${ocr.clova.invoke-url}") String invokeUrl,
             @Value("${ocr.clova.secret-key}") String secretKey) {
+        // 값이 비어 있으면 URI.create("")가 비정상(non-absolute) URI를 그대로 만들어버려서,
+        // 나중에 실제 요청이 들어올 때가 돼서야 IllegalArgumentException으로 터진다 — 그러면
+        // extractText의 RestClientException catch를 비껴가 의도한 BusinessException 대신 일반
+        // 에러가 된다. 설정 누락은 기동 시점에 바로 드러나는 게 원인 파악에 낫다
+        // (JwtTokenProvider의 JWT_SECRET 검증과 같은 이유).
+        if (invokeUrl == null || invokeUrl.isBlank()) {
+            throw new IllegalStateException("CLOVA_OCR_INVOKE_URL 환경변수가 설정되지 않았습니다.");
+        }
         this.restClient = restClientBuilder.build();
         this.invokeUri = URI.create(invokeUrl);
         this.secretKey = secretKey;

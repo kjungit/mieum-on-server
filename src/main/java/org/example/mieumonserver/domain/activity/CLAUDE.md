@@ -7,7 +7,9 @@
 이 도메인은 P0(MVP) 범위가 아니다 (`mieum_on_기능정의서_v2.md` 16장).
 
 - **FAVORITES / RECENT_VIEWS (P1)**: 구현 완료. `FavoriteController`, `RecentViewController` 참고.
-- **INTAKE_RECORDS (P2)**: 아직 Entity만 있고 Repository/Service/Controller가 없다. 착수 전에 기능정의서 P2 범위를 먼저 확인한다.
+- **INTAKE_RECORDS (P2)**: Repository까지만 있다(`IntakeRecordRepository` — 탈퇴 회원 파기 배치가
+  `deleteAllByChildIdIn`으로 사용 중). Service/Controller는 아직 없다. 착수 전에 기능정의서 P2
+  범위를 먼저 확인한다.
 
 ## 테이블
 

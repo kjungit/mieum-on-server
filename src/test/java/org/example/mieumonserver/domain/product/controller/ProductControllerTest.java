@@ -1,15 +1,26 @@
 package org.example.mieumonserver.domain.product.controller;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import com.jayway.jsonpath.JsonPath;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.product.repository.NutritionRepository;
+import org.example.mieumonserver.domain.product.repository.ProductRepository;
 import org.example.mieumonserver.domain.user.entity.User;
 import org.example.mieumonserver.domain.user.entity.UserRole;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
+import org.example.mieumonserver.global.foodqr.FoodQrClient;
+import org.example.mieumonserver.global.foodqr.FoodQrNutrient;
+import org.example.mieumonserver.global.foodqr.FoodQrProduct;
 import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,10 +28,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -37,7 +52,19 @@ class ProductControllerTest {
     private IngredientRepository ingredientRepository;
 
     @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
+    private NutritionRepository nutritionRepository;
+
+    @Autowired
     private JwtTokenProvider jwtTokenProvider;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @MockitoBean
+    private FoodQrClient foodQrClient;
 
     private MockMvcTester mvcTester;
     private String accessToken;
@@ -53,6 +80,24 @@ class ProductControllerTest {
                 .role(UserRole.ADMIN)
                 .build());
         accessToken = jwtTokenProvider.generateAccessToken(user.getId(), UserRole.ADMIN.name());
+    }
+
+    /**
+     * FoodQrImportService는 REQUIRES_NEW로 별도 트랜잭션에 커밋하므로, 그 경로로 만들어진
+     * 제품은 이 클래스 레벨 @Transactional 롤백 대상이 아니다 — 그대로 두면 카테고리 목록처럼
+     * 전체 제품을 세는 다른 테스트에 그대로 끼어든다. 이 정리 자체도 테스트의 롤백 트랜잭션
+     * 안에서 지우면 함께 롤백돼 아무 효과가 없으므로, REQUIRES_NEW로 별도 커밋한다.
+     */
+    @AfterEach
+    void cleanUpFoodQrImportedProduct() {
+        TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+        requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        requiresNew.executeWithoutResult(status -> productRepository
+                .findByBarcode("9990000000000")
+                .ifPresent(product -> {
+                    nutritionRepository.deleteById(product.getId());
+                    productRepository.delete(product);
+                }));
     }
 
     @Test
@@ -257,6 +302,34 @@ class ProductControllerTest {
                 .bodyJson()
                 .extractingPath("$.data.length()")
                 .isEqualTo(1);
+    }
+
+    // FoodQrImportService는 REQUIRES_NEW로 별도 트랜잭션에 커밋하므로, 이 테스트가 저장하는
+    // 제품은 클래스 레벨 @Transactional 롤백 대상이 아니다 — 다른 바코드를 써서 충돌을 피한다.
+    @Test
+    void 자체_DB에_없는_바코드는_푸드QR_조회_결과로_대체된다() {
+        FoodQrProduct data = new FoodQrProduct(
+                "외부 조회 제품",
+                "외부 제조사",
+                "소스",
+                "ext-1",
+                "설탕, 고추장",
+                List.of(),
+                List.of(new FoodQrNutrient("열량", BigDecimal.valueOf(100), "kcal")),
+                BigDecimal.valueOf(90),
+                "g");
+        when(foodQrClient.findByBarcode(any())).thenReturn(Optional.of(data));
+
+        mvcTester
+                .get()
+                .uri("/api/products?barcode=9990000000000")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(200)
+                .bodyJson()
+                .extractingPath("$.data[0].name")
+                .isEqualTo("외부 조회 제품");
     }
 
     private Long createProduct(String barcode, String name) throws Exception {

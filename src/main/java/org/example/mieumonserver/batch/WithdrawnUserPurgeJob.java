@@ -5,6 +5,7 @@ import java.util.List;
 import org.example.mieumonserver.domain.user.entity.User;
 import org.example.mieumonserver.domain.user.entity.UserStatus;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
+import org.example.mieumonserver.global.storage.ImageStorage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,14 +26,17 @@ public class WithdrawnUserPurgeJob {
 
     private final UserRepository userRepository;
     private final WithdrawnUserPurger purger;
+    private final ImageStorage imageStorage;
     private final int retentionDays;
 
     public WithdrawnUserPurgeJob(
             UserRepository userRepository,
             WithdrawnUserPurger purger,
+            ImageStorage imageStorage,
             @Value("${app.data-retention.withdrawn-user-days}") int retentionDays) {
         this.userRepository = userRepository;
         this.purger = purger;
+        this.imageStorage = imageStorage;
         this.retentionDays = retentionDays;
     }
 
@@ -56,7 +60,11 @@ public class WithdrawnUserPurgeJob {
         int purged = 0;
         for (User target : targets) {
             try {
-                purger.purge(target.getId());
+                // purge()가 예외 없이 반환됐다면 그 시점에 트랜잭션이 이미 커밋됐다는 뜻이다 —
+                // DB 밖 파일(업로드 이미지) 삭제는 그 이후에만 해야 되돌릴 수 없는 상태(DB엔
+                // 남았는데 파일만 사라짐)를 막을 수 있다.
+                List<String> imageUrls = purger.purge(target.getId());
+                imageUrls.forEach(imageStorage::delete);
                 purged++;
             } catch (RuntimeException e) {
                 // 개인정보라 이메일/닉네임은 로그에 남기지 않는다 — id만 남긴다.
