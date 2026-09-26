@@ -24,6 +24,9 @@ jwt:
 app:
   storage:
     local-dir: ${IMAGE_STORAGE_DIR:uploads}
+  oauth:
+    callback-base-url: ${APP_BASE_URL:http://localhost:8080}
+    app-redirect-uri: ${APP_OAUTH_REDIRECT_URI:mieumon://oauth-callback}
   batch:
     # 인스턴스를 2대 이상 띄우면 배치가 중복 실행된다 — 그때는 한 대만 true로 둔다.
     enabled: ${APP_BATCH_ENABLED:true}

@@ -58,7 +58,7 @@ public class AuthService {
                 .findByEmail(request.email())
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
 
-        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
+        if (user.getPassword() == null || !passwordEncoder.matches(request.password(), user.getPassword())) {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
 
@@ -106,7 +106,14 @@ public class AuthService {
         refreshTokenRepository.deleteByTokenHash(RefreshTokenHasher.hash(refreshToken));
     }
 
-    private TokenResponse issueTokens(User user) {
+    /**
+     * 패키지 안(OAuthLoginService)에서도 같은 토큰 발급 계약(refresh 토큰 저장 포함)을 쓰도록
+     * 공유한다. 클래스 레벨은 readOnly라 다른 빈(OAuthLoginService)이 프록시를 거쳐 이
+     * 메서드를 직접 호출하면 readOnly 트랜잭션에 편승해 save()가 조용히 무시될 수 있다 —
+     * 명시적으로 쓰기 트랜잭션임을 못박는다.
+     */
+    @Transactional
+    TokenResponse issueTokens(User user) {
         String accessToken = jwtTokenProvider.generateAccessToken(user.getId(), user.getRole().name());
         String refreshToken = jwtTokenProvider.generateRefreshToken(user.getId());
         refreshTokenRepository.save(RefreshToken.builder()

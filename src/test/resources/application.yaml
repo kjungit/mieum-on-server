@@ -18,6 +18,9 @@ jwt:
 app:
   storage:
     local-dir: build/test-uploads
+  oauth:
+    callback-base-url: http://localhost:8080
+    app-redirect-uri: mieumon://oauth-callback
   batch:
     # 테스트 중에 배치가 제멋대로 도는 걸 막는다. 배치 로직은 테스트가 직접 호출해서 검증한다.
     enabled: false

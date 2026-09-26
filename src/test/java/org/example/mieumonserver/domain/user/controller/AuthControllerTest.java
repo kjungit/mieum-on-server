@@ -1,14 +1,23 @@
 package org.example.mieumonserver.domain.user.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import org.example.mieumonserver.domain.user.repository.UserRepository;
+import org.example.mieumonserver.global.oauth.OAuth2Client;
+import org.example.mieumonserver.global.oauth.OAuthUserInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +32,9 @@ class AuthControllerTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @MockitoBean(name = "KAKAO")
+    private OAuth2Client kakaoClient;
 
     private MockMvcTester mvcTester;
 
@@ -116,6 +128,92 @@ class AuthControllerTest {
                 .exchange()
                 .assertThat()
                 .hasStatus(401);
+    }
+
+    @Test
+    void 지원하지_않는_provider로_인가_URL을_요청하면_400이다() {
+        mvcTester.get().uri("/api/auth/oauth/naver/authorize-url").exchange().assertThat().hasStatus(400);
+    }
+
+    @Test
+    void 카카오_웹뷰_로그인_전체_흐름이_동작한다() {
+        when(kakaoClient.buildAuthorizationUrl(any(), any())).thenReturn("https://kauth.kakao.com/authorize");
+
+        mvcTester
+                .get()
+                .uri("/api/auth/oauth/kakao/authorize-url")
+                .exchange()
+                .assertThat()
+                .hasStatus(200)
+                .bodyJson()
+                .extractingPath("$.data.authorizationUrl")
+                .isEqualTo("https://kauth.kakao.com/authorize");
+
+        ArgumentCaptor<String> stateCaptor = ArgumentCaptor.forClass(String.class);
+        verify(kakaoClient).buildAuthorizationUrl(stateCaptor.capture(), any());
+        String state = stateCaptor.getValue();
+
+        when(kakaoClient.fetchUserInfo(eq("auth-code"), any()))
+                .thenReturn(new OAuthUserInfo("provider-1", "webview-tester@mieumon.com", true, "웹뷰테스터"));
+
+        var callbackResult = mvcTester
+                .get()
+                .uri("/api/auth/oauth/kakao/callback?code=auth-code&state={state}", state)
+                .exchange();
+        callbackResult.assertThat().hasStatus(302);
+        String location = callbackResult.getResponse().getHeader("Location");
+        assertThat(location).startsWith("mieumon://oauth-callback?code=");
+
+        String exchangeCode = location.substring(location.indexOf("code=") + "code=".length());
+
+        mvcTester
+                .post()
+                .uri("/api/auth/oauth/exchange")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"code":"%s"}
+                        """.formatted(exchangeCode))
+                .exchange()
+                .assertThat()
+                .hasStatus(200)
+                .bodyJson()
+                .extractingPath("$.data.tokenType")
+                .isEqualTo("Bearer");
+    }
+
+    @Test
+    void state_없이_콜백하면_400이다() {
+        mvcTester
+                .get()
+                .uri("/api/auth/oauth/kakao/callback?code=auth-code&state=unknown-state")
+                .exchange()
+                .assertThat()
+                .hasStatus(400);
+    }
+
+    @Test
+    void 사용자가_동의를_거부하면_에러와_함께_앱으로_리다이렉트한다() {
+        var result = mvcTester
+                .get()
+                .uri("/api/auth/oauth/kakao/callback?error=access_denied")
+                .exchange();
+
+        result.assertThat().hasStatus(302);
+        assertThat(result.getResponse().getHeader("Location")).isEqualTo("mieumon://oauth-callback?error=access_denied");
+    }
+
+    @Test
+    void 존재하지_않는_교환코드로_토큰을_요청하면_400이다() {
+        mvcTester
+                .post()
+                .uri("/api/auth/oauth/exchange")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"code":"unknown-code"}
+                        """)
+                .exchange()
+                .assertThat()
+                .hasStatus(400);
     }
 
     private void signUp(String email) {
