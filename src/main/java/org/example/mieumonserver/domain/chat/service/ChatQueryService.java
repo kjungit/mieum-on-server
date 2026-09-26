@@ -46,6 +46,7 @@ public class ChatQueryService {
     private final KnowledgeChunkSearchRepository knowledgeChunkSearchRepository;
     private final KnowledgeChunkRepository knowledgeChunkRepository;
     private final ChatAnswerCacheRepository chatAnswerCacheRepository;
+    private final ChatAnswerCacheWriter chatAnswerCacheWriter;
 
     public ChatQueryService(
             AnalysisService analysisService,
@@ -53,13 +54,15 @@ public class ChatQueryService {
             ChatCompletionClient chatCompletionClient,
             KnowledgeChunkSearchRepository knowledgeChunkSearchRepository,
             KnowledgeChunkRepository knowledgeChunkRepository,
-            ChatAnswerCacheRepository chatAnswerCacheRepository) {
+            ChatAnswerCacheRepository chatAnswerCacheRepository,
+            ChatAnswerCacheWriter chatAnswerCacheWriter) {
         this.analysisService = analysisService;
         this.embeddingClient = embeddingClient;
         this.chatCompletionClient = chatCompletionClient;
         this.knowledgeChunkSearchRepository = knowledgeChunkSearchRepository;
         this.knowledgeChunkRepository = knowledgeChunkRepository;
         this.chatAnswerCacheRepository = chatAnswerCacheRepository;
+        this.chatAnswerCacheWriter = chatAnswerCacheWriter;
     }
 
     @Transactional
@@ -103,7 +106,7 @@ public class ChatQueryService {
         String answerText = chatCompletionClient.answer(prompt);
 
         String citedChunkIds = topChunks.stream().map(chunk -> String.valueOf(chunk.id())).reduce((a, b) -> a + "," + b).orElse("");
-        chatAnswerCacheRepository.save(ChatAnswerCache.builder()
+        chatAnswerCacheWriter.saveIfAbsent(ChatAnswerCache.builder()
                 .questionHash(questionHash)
                 .intent(intent)
                 .userId(userId)

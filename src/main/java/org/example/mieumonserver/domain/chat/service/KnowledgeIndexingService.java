@@ -18,6 +18,7 @@ import org.example.mieumonserver.domain.ingredient.repository.IngredientReposito
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRuleRepository;
 import org.example.mieumonserver.global.ai.EmbeddingClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -58,7 +59,14 @@ public class KnowledgeIndexingService {
         this.embeddingClient = embeddingClient;
     }
 
-    @Transactional
+    /**
+     * 임베딩 호출(청크당 1회, Gemini로 나가는 네트워크 요청)이 끝날 때까지 DB 트랜잭션을 잡고
+     * 있으면 안 된다 — 코퍼스가 커질수록 커넥션을 수 분씩 물고 있게 되어 커넥션 풀 고갈로 이어진다.
+     * {@code NOT_SUPPORTED}로 클래스 레벨 트랜잭션을 걷어내면, 아래 {@code deleteAllInBatch}/
+     * {@code saveAll}은 Spring Data 리포지토리가 각자 자기 트랜잭션으로 실행하고, 임베딩 호출 +
+     * {@code updateEmbedding}은 트랜잭션 없이(JdbcTemplate은 문장 단위 auto-commit) 순차 실행된다.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public int reindexAll() {
         List<KnowledgeChunk> chunks = buildChunks();
         knowledgeChunkRepository.deleteAllInBatch();

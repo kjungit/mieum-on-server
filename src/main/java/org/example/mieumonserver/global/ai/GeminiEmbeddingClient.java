@@ -14,7 +14,7 @@ import org.springframework.web.client.RestClientException;
  * {@link NotConfiguredEmbeddingClient}가 대신 등록된다.
  *
  * <p><b>중요</b>: 모델의 실제 출력 차원(text-embedding-004 기준 768)이 knowledge_chunks.embedding의
- * vector 차원(V3__add_chat_rag.sql)과 반드시 일치해야 한다 — 다른 임베딩 모델로 바꾸면 마이그레이션도
+ * vector 차원(V10__add_chat_rag.sql)과 반드시 일치해야 한다 — 다른 임베딩 모델로 바꾸면 마이그레이션도
  * 함께 갱신해야 한다. 요청/응답 스키마는 Google Generative Language API v1beta 기준으로 작성했으며,
  * 실제 연동 전 최신 API 문서로 한 번 더 검증이 필요하다 — 벤더가 스펙을 바꾸면 이 클래스만 고치면
  * 되도록 {@link EmbeddingClient} 인터페이스 뒤에 격리해뒀다.
@@ -46,7 +46,7 @@ public class GeminiEmbeddingClient implements EmbeddingClient {
                     .body(new EmbedRequest("models/" + model, new Content(List.of(new Part(text)))))
                     .retrieve()
                     .body(EmbedResponse.class);
-            if (response == null || response.embedding() == null) {
+            if (response == null || response.embedding() == null || response.embedding().values() == null) {
                 throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "임베딩 응답이 비어 있습니다.");
             }
             List<Float> values = response.embedding().values();

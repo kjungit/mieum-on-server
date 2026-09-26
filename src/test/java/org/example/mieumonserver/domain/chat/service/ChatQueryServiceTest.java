@@ -56,6 +56,9 @@ class ChatQueryServiceTest {
     @Mock
     private ChatAnswerCacheRepository chatAnswerCacheRepository;
 
+    @Mock
+    private ChatAnswerCacheWriter chatAnswerCacheWriter;
+
     private ChatQueryService chatQueryService;
 
     @BeforeEach
@@ -66,7 +69,8 @@ class ChatQueryServiceTest {
                 chatCompletionClient,
                 knowledgeChunkSearchRepository,
                 knowledgeChunkRepository,
-                chatAnswerCacheRepository);
+                chatAnswerCacheRepository,
+                chatAnswerCacheWriter);
     }
 
     @Test
@@ -97,7 +101,7 @@ class ChatQueryServiceTest {
         assertThat(response.cached()).isFalse();
         assertThat(response.citedEvidences()).hasSize(1);
         verify(analysisService, never()).analyze(any(), any(), any());
-        verify(chatAnswerCacheRepository).save(any(ChatAnswerCache.class));
+        verify(chatAnswerCacheWriter).saveIfAbsent(any(ChatAnswerCache.class));
     }
 
     @Test

@@ -1,7 +1,7 @@
 # domain/chat
 
 RAG 기반 챗봇 검색 도메인. ERD v1에는 없는 신규 테이블 `knowledge_chunks`, `chat_answer_cache`를
-다룬다 (`V3__add_chat_rag.sql`). 여기서는 코드를 유지보수할 때 바로 필요한 요약만 남긴다.
+다룬다 (`V10__add_chat_rag.sql`). 여기서는 코드를 유지보수할 때 바로 필요한 요약만 남긴다.
 
 ## 테이블
 
@@ -46,7 +46,7 @@ POST /api/chat (message, childId?, productId?)
   `global/ocr`, 기존 `global/ai/AiExplanationClient`는 아직 무조건 `NotConfigured`만 등록되는 이전
   패턴을 쓴다.
 - **임베딩 차원은 모델에 고정된다** — Gemini `text-embedding-004`는 768차원. 다른 모델(OpenAI
-  `text-embedding-3-small` = 1536차원 등)로 바꾸면 `V3__add_chat_rag.sql`의 `vector(768)`도 함께
+  `text-embedding-3-small` = 1536차원 등)로 바꾸면 `V10__add_chat_rag.sql`의 `vector(768)`도 함께
   마이그레이션해야 한다.
 
 ## 아직 미정 / 알려진 갭
