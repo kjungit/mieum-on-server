@@ -11,6 +11,8 @@ import java.util.Optional;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.product.repository.NutritionRepository;
+import org.example.mieumonserver.domain.product.repository.ProductRepository;
 import org.example.mieumonserver.domain.user.entity.User;
 import org.example.mieumonserver.domain.user.entity.UserRole;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
@@ -18,6 +20,7 @@ import org.example.mieumonserver.global.foodqr.FoodQrClient;
 import org.example.mieumonserver.global.foodqr.FoodQrNutrient;
 import org.example.mieumonserver.global.foodqr.FoodQrProduct;
 import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +32,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -46,7 +52,16 @@ class ProductControllerTest {
     private IngredientRepository ingredientRepository;
 
     @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
+    private NutritionRepository nutritionRepository;
+
+    @Autowired
     private JwtTokenProvider jwtTokenProvider;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @MockitoBean
     private FoodQrClient foodQrClient;
@@ -65,6 +80,24 @@ class ProductControllerTest {
                 .role(UserRole.ADMIN)
                 .build());
         accessToken = jwtTokenProvider.generateAccessToken(user.getId(), UserRole.ADMIN.name());
+    }
+
+    /**
+     * FoodQrImportService는 REQUIRES_NEW로 별도 트랜잭션에 커밋하므로, 그 경로로 만들어진
+     * 제품은 이 클래스 레벨 @Transactional 롤백 대상이 아니다 — 그대로 두면 카테고리 목록처럼
+     * 전체 제품을 세는 다른 테스트에 그대로 끼어든다. 이 정리 자체도 테스트의 롤백 트랜잭션
+     * 안에서 지우면 함께 롤백돼 아무 효과가 없으므로, REQUIRES_NEW로 별도 커밋한다.
+     */
+    @AfterEach
+    void cleanUpFoodQrImportedProduct() {
+        TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+        requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        requiresNew.executeWithoutResult(status -> productRepository
+                .findByBarcode("9990000000000")
+                .ifPresent(product -> {
+                    nutritionRepository.deleteById(product.getId());
+                    productRepository.delete(product);
+                }));
     }
 
     @Test
@@ -207,6 +240,70 @@ class ProductControllerTest {
                 .isEqualTo(120);
     }
 
+    @Test
+    void 카테고리_목록을_제품_수와_함께_돌려준다() throws Exception {
+        createProduct("8803000000001", "쌀과자", "과자");
+        createProduct("8803000000002", "야채과자", "과자");
+        createProduct("8803000000003", "사과주스", "음료");
+
+        MvcTestResult result = getWithToken("/api/products/categories");
+
+        result.assertThat().hasStatus(200);
+        // 카테고리명 오름차순이라 '과자'가 '음료'보다 앞이다.
+        result.assertThat().bodyJson().extractingPath("$.data[0].category").isEqualTo("과자");
+        result.assertThat().bodyJson().extractingPath("$.data[0].productCount").isEqualTo(2);
+        result.assertThat().bodyJson().extractingPath("$.data[1].category").isEqualTo("음료");
+        result.assertThat().bodyJson().extractingPath("$.data[1].productCount").isEqualTo(1);
+    }
+
+    @Test
+    void 카테고리가_없는_제품은_카테고리_목록에_나오지_않는다() throws Exception {
+        // 푸드QR로 임포트한 제품은 카테고리가 비어 있을 수 있다.
+        createProduct("8803000000004", "카테고리없음");
+
+        getWithToken("/api/products/categories")
+                .assertThat()
+                .bodyJson()
+                .extractingPath("$.data.length()")
+                .isEqualTo(0);
+    }
+
+    @Test
+    void 카테고리로_제품_목록을_거를_수_있다() throws Exception {
+        createProduct("8803000000005", "쌀과자", "과자");
+        createProduct("8803000000006", "사과주스", "음료");
+
+        MvcTestResult result = getWithToken("/api/products?category=과자");
+
+        result.assertThat().hasStatus(200);
+        result.assertThat().bodyJson().extractingPath("$.data.length()").isEqualTo(1);
+        result.assertThat().bodyJson().extractingPath("$.data[0].name").isEqualTo("쌀과자");
+    }
+
+    @Test
+    void 카테고리와_검색어를_함께_걸_수_있다() throws Exception {
+        createProduct("8803000000007", "쌀과자", "과자");
+        createProduct("8803000000008", "야채과자", "과자");
+        createProduct("8803000000009", "쌀음료", "음료");
+
+        MvcTestResult result = getWithToken("/api/products?category=과자&keyword=쌀");
+
+        result.assertThat().bodyJson().extractingPath("$.data.length()").isEqualTo(1);
+        result.assertThat().bodyJson().extractingPath("$.data[0].name").isEqualTo("쌀과자");
+    }
+
+    @Test
+    void 빈_문자열_파라미터는_조건으로_걸지_않는다() throws Exception {
+        // 프론트가 입력값을 비웠을 때 결과가 0건이 되면 안 된다.
+        createProduct("8803000000010", "쌀과자", "과자");
+
+        getWithToken("/api/products?category=&keyword=")
+                .assertThat()
+                .bodyJson()
+                .extractingPath("$.data.length()")
+                .isEqualTo(1);
+    }
+
     // FoodQrImportService는 REQUIRES_NEW로 별도 트랜잭션에 커밋하므로, 이 테스트가 저장하는
     // 제품은 클래스 레벨 @Transactional 롤백 대상이 아니다 — 다른 바코드를 써서 충돌을 피한다.
     @Test
@@ -236,6 +333,11 @@ class ProductControllerTest {
     }
 
     private Long createProduct(String barcode, String name) throws Exception {
+        return createProduct(barcode, name, null);
+    }
+
+    private Long createProduct(String barcode, String name, String category) throws Exception {
+        String categoryField = category == null ? "" : ",\"category\":\"%s\"".formatted(category);
         var result = mvcTester
                 .post()
                 .uri("/api/products")
@@ -243,12 +345,20 @@ class ProductControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                         """
-                        {"barcode":"%s","name":"%s","manufacturer":"제조사"}
+                        {"barcode":"%s","name":"%s","manufacturer":"제조사"%s}
                         """
-                                .formatted(barcode, name))
+                                .formatted(barcode, name, categoryField))
                 .exchange();
         result.assertThat().hasStatus(201);
         return readLong(result, "$.data.id");
+    }
+
+    private MvcTestResult getWithToken(String uri) {
+        return mvcTester
+                .get()
+                .uri(uri)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange();
     }
 
     private Long readLong(MvcTestResult result, String path) throws Exception {
