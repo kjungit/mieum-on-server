@@ -24,8 +24,21 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        // 상대 경로로 들어와도 file: 리소스 위치가 항상 유효하도록 절대 경로로 정규화한다.
+        registry.addResourceHandler("/uploads/**").addResourceLocations(resourceLocation());
+    }
+
+    /**
+     * 상대 경로로 들어와도 file: 리소스 위치가 항상 유효하도록 절대 경로로 정규화한다.
+     *
+     * <p>{@code Path.toUri()}는 디렉토리가 "지금 디스크에 존재할 때만" 후미 슬래시를 붙인다 —
+     * 배포 직후처럼 업로드 디렉토리가 아직 없는 시점에 기동하면 슬래시 없는 file: URI가 되고,
+     * Spring은 후미 슬래시 없는 위치를 파일로 취급해 부모 디렉토리 기준으로 리소스를 찾는다.
+     * {@code LocalFileImageStorage.upload()}가 나중에 디렉토리를 만들어도 이미 잘못 고정된
+     * 기준 경로는 그대로라 {@code /uploads/**} 요청이 계속 404가 난다. 디렉토리 존재 여부와
+     * 무관하게 항상 디렉토리 기준으로 해석되도록 슬래시를 직접 보장한다.
+     */
+    String resourceLocation() {
         String location = Path.of(localDir).toAbsolutePath().normalize().toUri().toString();
-        registry.addResourceHandler("/uploads/**").addResourceLocations(location);
+        return location.endsWith("/") ? location : location + "/";
     }
 }

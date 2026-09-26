@@ -17,8 +17,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 제품과 1:1, product_id를 그대로 PK로 공유한다. basis(PER_100G/PER_SERVING) 실제 값은 식약처
- * Open API 데이터 확인 전까지 확정하지 않는다 — 기획서 v1 §11.3.
+ * 제품과 1:1, product_id를 그대로 PK로 공유한다. basis는 PER_100G/PER_SERVING/PER_TOTAL —
+ * 푸드QR API 실측 결과 기준이 "총 내용량당"으로 내려와 PER_TOTAL을 추가했다 (기획서 v1
+ * §11.3). PER_TOTAL일 때는 totalContent/totalContentUnit 없이는 수치(예: 235kcal)가
+ * 해석 불가능하므로 반드시 함께 저장한다.
  */
 @Entity
 @Table(name = "nutritions")
@@ -57,6 +59,12 @@ public class Nutrition {
     @Column(name = "sodium", precision = 8, scale = 2)
     private BigDecimal sodium;
 
+    @Column(name = "total_content", precision = 8, scale = 2)
+    private BigDecimal totalContent;
+
+    @Column(name = "total_content_unit", length = 10)
+    private String totalContentUnit;
+
     @Builder
     private Nutrition(
             Product product,
@@ -66,7 +74,9 @@ public class Nutrition {
             BigDecimal sugar,
             BigDecimal protein,
             BigDecimal fat,
-            BigDecimal sodium) {
+            BigDecimal sodium,
+            BigDecimal totalContent,
+            String totalContentUnit) {
         this.product = product;
         this.basis = basis;
         this.calories = calories;
@@ -75,6 +85,8 @@ public class Nutrition {
         this.protein = protein;
         this.fat = fat;
         this.sodium = sodium;
+        this.totalContent = totalContent;
+        this.totalContentUnit = totalContentUnit;
     }
 
     public void updateValues(

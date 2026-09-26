@@ -11,7 +11,9 @@ public record NutritionResponse(
         BigDecimal sugar,
         BigDecimal protein,
         BigDecimal fat,
-        BigDecimal sodium) {
+        BigDecimal sodium,
+        BigDecimal totalContent,
+        String totalContentUnit) {
 
     public static NutritionResponse from(Nutrition nutrition) {
         return new NutritionResponse(
@@ -21,6 +23,8 @@ public record NutritionResponse(
                 nutrition.getSugar(),
                 nutrition.getProtein(),
                 nutrition.getFat(),
-                nutrition.getSodium());
+                nutrition.getSodium(),
+                nutrition.getTotalContent(),
+                nutrition.getTotalContentUnit());
     }
 }
