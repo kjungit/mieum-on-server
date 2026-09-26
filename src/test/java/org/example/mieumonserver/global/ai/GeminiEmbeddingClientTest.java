@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 class GeminiEmbeddingClientTest {
 
@@ -72,6 +73,7 @@ class GeminiEmbeddingClientTest {
 
         assertThatThrownBy(() -> client.embed("우유"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("임베딩 생성에 실패했습니다.");
+                .hasMessageContaining("임베딩 생성에 실패했습니다.")
+                .hasCauseInstanceOf(RestClientException.class);
     }
 }

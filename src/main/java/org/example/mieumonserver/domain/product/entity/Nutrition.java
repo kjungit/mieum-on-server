@@ -89,6 +89,12 @@ public class Nutrition {
         this.totalContentUnit = totalContentUnit;
     }
 
+    /**
+     * 관리자 수동 입력(API 계약: {@code NutritionUpsertRequest})으로 값을 덮어쓴다. 이 경로는
+     * total_content/total_content_unit을 애초에 받지 않으므로(수동 입력은 항상 PER_100G/
+     * PER_SERVING 기준), 여기서 항상 null로 비운다 — 그러지 않으면 푸드QR로 먼저 들어온
+     * PER_TOTAL 값이 그대로 남아 새 basis와 짝이 안 맞는 total_content가 응답에 계속 노출된다.
+     */
     public void updateValues(
             NutritionBasis basis,
             Integer calories,
@@ -104,5 +110,7 @@ public class Nutrition {
         this.protein = protein;
         this.fat = fat;
         this.sodium = sodium;
+        this.totalContent = null;
+        this.totalContentUnit = null;
     }
 }

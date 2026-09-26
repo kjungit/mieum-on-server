@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.multipart.MultipartFile;
 
 class ClovaOcrClientTest {
@@ -159,6 +160,7 @@ class ClovaOcrClientTest {
 
         assertThatThrownBy(() -> client.extractText(image("label.jpg")))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("OCR 텍스트 추출에 실패했습니다.");
+                .hasMessageContaining("OCR 텍스트 추출에 실패했습니다.")
+                .hasCauseInstanceOf(RestClientException.class);
     }
 }

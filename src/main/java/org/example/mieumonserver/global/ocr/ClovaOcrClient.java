@@ -69,7 +69,7 @@ public class ClovaOcrClient implements OcrClient {
                     .retrieve()
                     .body(OcrResponse.class);
         } catch (RestClientException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "OCR 텍스트 추출에 실패했습니다.");
+            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "OCR 텍스트 추출에 실패했습니다.", e);
         }
         return extractText(response);
     }

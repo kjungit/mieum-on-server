@@ -108,7 +108,7 @@ public class PortalFoodQrClient implements FoodQrClient {
                     .retrieve()
                     .body(JsonNode.class);
         } catch (RestClientException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "푸드QR 조회에 실패했습니다.");
+            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "푸드QR 조회에 실패했습니다.", e);
         }
         if (root == null) {
             throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "푸드QR 응답이 비어 있습니다.");

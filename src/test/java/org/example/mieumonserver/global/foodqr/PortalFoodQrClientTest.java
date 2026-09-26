@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.math.BigDecimal;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 class PortalFoodQrClientTest {
 
@@ -172,5 +174,15 @@ class PortalFoodQrClientTest {
                         MediaType.APPLICATION_JSON));
 
         assertThatThrownBy(() -> client.findByBarcode("8801045121086")).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void 호출에_실패하면_원인_예외와_함께_던진다() {
+        server.expect(requestTo(containsString("/qr1001/F001"))).andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.findByBarcode("8801045121086"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("푸드QR 조회에 실패했습니다.")
+                .hasCauseInstanceOf(RestClientException.class);
     }
 }

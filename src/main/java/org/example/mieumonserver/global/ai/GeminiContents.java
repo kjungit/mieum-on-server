@@ -31,6 +31,17 @@ final class GeminiContents {
     }
 
     /**
+     * {@code label: item1, item2} 형태로 덧붙인다. {@code items}가 없거나 비어 있으면 아무것도
+     * 붙이지 않는다 — 두 클라이언트(AI 설명, 챗봇)가 프롬프트에 조건부 블록을 넣을 때 각자
+     * 복사해 쓰다가 null 체크가 서로 어긋난 적이 있어 여기로 모았다.
+     */
+    static void appendList(StringBuilder sb, String label, List<String> items) {
+        if (items != null && !items.isEmpty()) {
+            sb.append("\n").append(label).append(": ").append(String.join(", ", items));
+        }
+    }
+
+    /**
      * 첫 번째 후보의 텍스트를 꺼낸다. 비어 있으면 호출자가 자신의 메시지로 예외를 던지도록
      * {@code null}을 반환한다.
      */

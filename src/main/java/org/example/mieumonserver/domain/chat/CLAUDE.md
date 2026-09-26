@@ -42,9 +42,8 @@ POST /api/chat (message, childId?, productId?)
   순차 스캔으로 충분하다고 보고 의도적으로 생략했다. 코퍼스가 커지면 추가한다.
 - **AI 벤더**: `ai.vendor` 설정값(`none`/`gemini`)에 따라 `NotConfiguredEmbeddingClient`/
   `NotConfiguredChatCompletionClient` 또는 `GeminiEmbeddingClient`/`GeminiChatCompletionClient`가
-  `@ConditionalOnProperty`로 대신 등록된다. 이 조건부 빈 등록 패턴은 이 도메인에서 처음 도입했다 —
-  `global/ocr`, 기존 `global/ai/AiExplanationClient`는 아직 무조건 `NotConfigured`만 등록되는 이전
-  패턴을 쓴다.
+  `@ConditionalOnProperty`로 대신 등록된다. `global/ocr`(`ocr.vendor`)과 `global/ai/AiExplanationClient`
+  (`ai.vendor`)도 같은 패턴이다 — 벤더별로 `havingValue`, 기본값 쪽은 `matchIfMissing = true`를 준다.
 - **임베딩 차원은 모델에 고정된다** — Gemini `text-embedding-004`는 768차원. 다른 모델(OpenAI
   `text-embedding-3-small` = 1536차원 등)로 바꾸면 `V10__add_chat_rag.sql`의 `vector(768)`도 함께
   마이그레이션해야 한다.

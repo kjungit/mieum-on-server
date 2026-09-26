@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 class GeminiChatCompletionClientTest {
 
@@ -108,6 +109,7 @@ class GeminiChatCompletionClientTest {
         assertThatThrownBy(() -> client.answer(
                         new ChatPrompt("질문", false, null, false, List.of(), List.of(), List.of(), List.of())))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("챗봇 답변 생성에 실패했습니다.");
+                .hasMessageContaining("챗봇 답변 생성에 실패했습니다.")
+                .hasCauseInstanceOf(RestClientException.class);
     }
 }

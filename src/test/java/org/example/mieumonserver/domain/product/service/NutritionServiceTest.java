@@ -74,6 +74,33 @@ class NutritionServiceTest {
         verify(nutritionRepository, never()).save(any());
     }
 
+    /**
+     * 푸드QR로 먼저 들어온 PER_TOTAL 데이터를 관리자가 수동 입력으로 덮어쓰는 경우를
+     * 재현한다 — NutritionUpsertRequest는 total_content를 애초에 받지 않으므로, 수정 후에는
+     * 이전 값이 남지 않고 비워져야 한다.
+     */
+    @Test
+    void 수동_수정_시_기존_PER_TOTAL_잔여값을_비운다() {
+        Product product = productOf(1L);
+        Nutrition existing = Nutrition.builder()
+                .product(product)
+                .basis(NutritionBasis.PER_TOTAL)
+                .calories(235)
+                .totalContent(BigDecimal.valueOf(90))
+                .totalContentUnit("g")
+                .build();
+        when(productService.getProduct(1L)).thenReturn(product);
+        when(nutritionRepository.findById(1L)).thenReturn(Optional.of(existing));
+        NutritionUpsertRequest request =
+                new NutritionUpsertRequest(NutritionBasis.PER_100G, 100, null, null, null, null, null);
+
+        NutritionResponse response = nutritionService.upsert(1L, request);
+
+        assertThat(response.basis()).isEqualTo(NutritionBasis.PER_100G);
+        assertThat(response.totalContent()).isNull();
+        assertThat(response.totalContentUnit()).isNull();
+    }
+
     private Product productOf(Long id) {
         Product product = Product.builder()
                 .name("제품")
