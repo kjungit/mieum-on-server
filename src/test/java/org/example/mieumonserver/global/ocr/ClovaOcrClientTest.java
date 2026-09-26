@@ -37,6 +37,24 @@ class ClovaOcrClientTest {
         client = new ClovaOcrClient(builder, INVOKE_URL, "test-secret");
     }
 
+    @Test
+    void invoke_url이_비어있으면_기동_시점에_실패한다() {
+        RestClient.Builder builder = RestClient.builder();
+
+        assertThatThrownBy(() -> new ClovaOcrClient(builder, "", "test-secret"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("CLOVA_OCR_INVOKE_URL");
+    }
+
+    @Test
+    void invoke_url이_null이면_기동_시점에_실패한다() {
+        RestClient.Builder builder = RestClient.builder();
+
+        assertThatThrownBy(() -> new ClovaOcrClient(builder, null, "test-secret"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("CLOVA_OCR_INVOKE_URL");
+    }
+
     private MultipartFile image(String filename) {
         return new MockMultipartFile("image", filename, MediaType.IMAGE_JPEG_VALUE, IMAGE_BYTES);
     }
