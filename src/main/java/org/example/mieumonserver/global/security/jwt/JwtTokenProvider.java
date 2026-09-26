@@ -25,6 +25,11 @@ public class JwtTokenProvider {
             @Value("${jwt.secret}") String secret,
             @Value("${jwt.access-token-expiration-ms}") long accessTokenExpirationMs,
             @Value("${jwt.refresh-token-expiration-ms}") long refreshTokenExpirationMs) {
+        // 시크릿이 비어 있으면 Keys.hmacShaKeyFor가 원인을 알기 어려운 예외를 던진다 —
+        // 설정 누락이라는 걸 기동 시점에 바로 알 수 있게 먼저 검사한다.
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET 환경변수가 설정되지 않았습니다.");
+        }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.accessTokenExpirationMs = accessTokenExpirationMs;
         this.refreshTokenExpirationMs = refreshTokenExpirationMs;
