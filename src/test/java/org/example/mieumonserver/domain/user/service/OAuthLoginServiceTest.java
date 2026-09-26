@@ -21,7 +21,6 @@ import org.example.mieumonserver.global.exception.ErrorCode;
 import org.example.mieumonserver.global.oauth.OAuth2Client;
 import org.example.mieumonserver.global.oauth.OAuthUserInfo;
 import org.example.mieumonserver.global.oauth.OneTimeCodeStore;
-import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,7 +44,7 @@ class OAuthLoginServiceTest {
     private OAuth2Client kakaoClient;
 
     @Mock
-    private JwtTokenProvider jwtTokenProvider;
+    private AuthService authService;
 
     private OneTimeCodeStore oneTimeCodeStore;
     private OAuthLoginService oAuthLoginService;
@@ -58,7 +57,7 @@ class OAuthLoginServiceTest {
                 userOauthAccountRepository,
                 Map.of("KAKAO", kakaoClient),
                 oneTimeCodeStore,
-                jwtTokenProvider,
+                authService,
                 CALLBACK_BASE_URL,
                 APP_REDIRECT_URI);
     }
@@ -190,11 +189,77 @@ class OAuthLoginServiceTest {
         assertThat(redirectUrl).isEqualTo(APP_REDIRECT_URI + "?error=access_denied");
     }
 
+    /**
+     * URI.create()가 허용하지 않는 문자(공백, `<`, `>` 등)가 error 파라미터에 섞여도 예외 없이
+     * 안전하게 인코딩된 리다이렉트 URL을 돌려줘야 한다 — 이전에는 그대로 이어붙여 컨트롤러의
+     * URI.create()에서 IllegalArgumentException(500)이 났다.
+     */
+    @Test
+    void error_파라미터에_URI_허용_문자가_아닌_값이_있어도_예외_없이_인코딩한다() {
+        String redirectUrl = oAuthLoginService.handleCallback("kakao", null, null, "<bad> value");
+
+        assertThat(redirectUrl).doesNotContain("<", ">", " ");
+        assertThat(java.net.URI.create(redirectUrl)).isNotNull();
+    }
+
+    @Test
+    void 다른_provider의_state로는_소비되지_않고_올바른_provider가_나중에_그대로_쓸_수_있다() {
+        String state = issueKakaoState();
+
+        // GOOGLE 콜백이 KAKAO의 state를 잘못 들고 먼저 도착해도 실패해야 하고, state는
+        // 지워지면 안 된다.
+        assertThatThrownBy(() -> oAuthLoginService.handleCallback("google", "code", state, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_INPUT_VALUE);
+
+        // 진짜 KAKAO 콜백은 나중에 와도 그대로 성공해야 한다.
+        when(kakaoClient.fetchUserInfo("code", callbackUri())).thenReturn(userInfo("provider-1", "new@mieumon.com", true));
+        when(userOauthAccountRepository.findByProviderAndProviderUserId(OauthProvider.KAKAO, "provider-1"))
+                .thenReturn(Optional.empty());
+        when(userRepository.findByEmail("new@mieumon.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 1L);
+            return saved;
+        });
+
+        String redirectUrl = oAuthLoginService.handleCallback("kakao", "code", state, null);
+
+        assertThat(redirectUrl).startsWith(APP_REDIRECT_URI + "?code=");
+    }
+
+    /**
+     * USERS.nickname은 NOT NULL이지만 OAuthUserInfo는 이를 보장하지 않는다 — provider가
+     * 닉네임을 안 주는 경우 이메일 아이디 부분으로 대신해야 저장이 실패하지 않는다.
+     */
+    @Test
+    void 닉네임이_없으면_이메일_아이디_부분으로_대신한다() {
+        String state = issueKakaoState();
+        when(kakaoClient.fetchUserInfo("code", callbackUri()))
+                .thenReturn(new org.example.mieumonserver.global.oauth.OAuthUserInfo("provider-1", "new@mieumon.com", true, "  "));
+        when(userOauthAccountRepository.findByProviderAndProviderUserId(OauthProvider.KAKAO, "provider-1"))
+                .thenReturn(Optional.empty());
+        when(userRepository.findByEmail("new@mieumon.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 1L);
+            return saved;
+        });
+
+        oAuthLoginService.handleCallback("kakao", "code", state, null);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        assertThat(captor.getValue().getNickname()).isEqualTo("new");
+    }
+
     @Test
     void 교환코드로_토큰을_발급한다() {
         String code = oneTimeCodeStore.issue("1", java.time.Duration.ofSeconds(60));
-        when(jwtTokenProvider.generateAccessToken(1L)).thenReturn("access-token");
-        when(jwtTokenProvider.generateRefreshToken(1L)).thenReturn("refresh-token");
+        User user = userOf(1L, "existing@mieumon.com");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(authService.issueTokens(user)).thenReturn(TokenResponse.of("access-token", "refresh-token"));
 
         TokenResponse response = oAuthLoginService.exchangeCode(code);
 
@@ -213,8 +278,9 @@ class OAuthLoginServiceTest {
     @Test
     void 같은_교환코드를_두번_쓸_수_없다() {
         String code = oneTimeCodeStore.issue("1", java.time.Duration.ofSeconds(60));
-        when(jwtTokenProvider.generateAccessToken(1L)).thenReturn("access-token");
-        when(jwtTokenProvider.generateRefreshToken(1L)).thenReturn("refresh-token");
+        User user = userOf(1L, "existing@mieumon.com");
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(authService.issueTokens(user)).thenReturn(TokenResponse.of("access-token", "refresh-token"));
         oAuthLoginService.exchangeCode(code);
 
         assertThatThrownBy(() -> oAuthLoginService.exchangeCode(code))

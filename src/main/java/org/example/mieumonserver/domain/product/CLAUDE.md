@@ -6,16 +6,29 @@
 
 - **PRODUCTS**: `id`, `barcode`(nullable, UK), `name`, `manufacturer`, `brand`, `category`, `image_url`, `source`(SELF/MFDS_API), `external_id`, `recommended_age_month`(nullable), `created_at`, `updated_at`
 - **PRODUCT_INGREDIENTS**: `id`, `product_id`(FK), `ingredient_id`(FK, `domain/ingredient` 소유), `display_order`
-- **NUTRITIONS**: `product_id`(PK, FK, 1:1), `basis`(PER_100G/PER_SERVING), `calories`, `carbohydrate`, `sugar`, `protein`, `fat`, `sodium`
+- **NUTRITIONS**: `product_id`(PK, FK, 1:1), `basis`(PER_100G/PER_SERVING/PER_TOTAL), `calories`, `carbohydrate`, `sugar`, `protein`, `fat`, `sodium`, `total_content`, `total_content_unit`
 
 ## 결정된 사항
 
 - **바코드 없는 제품** (`mieum_on_기획서_v1.md` §11.1 이슈#7): `barcode`는 nullable + `@Column(unique = true)`로 둔다. Postgres의 UNIQUE 제약은 표준 SQL대로 NULL을 서로 다른 값으로 취급하므로 barcode가 없는(NULL) 제품이 여러 개 있어도 제약에 걸리지 않는다 — 별도 partial unique index가 필요 없다. barcode가 없는 제품은 `(name, manufacturer)` 조합으로 애플리케이션 레벨에서 식별/중복 검사한다(DB 유니크 제약은 걸지 않음 — 동일 제조사의 다른 맛/용량 제품이 실제로 같은 name+manufacturer를 가질 수 있어 하드 제약으로 걸면 오탐 가능성이 있다).
 - **데이터 출처 구분**: `source`/`external_id`로 자체 등록 제품과 식약처 API로 캐싱한 제품을 구분한다. 식약처 API로 조회한 제품은 재조회를 위해 `external_id`(API 원본 ID)를 반드시 저장한다.
 
-## 아직 미정 — 확인 후 채울 것
+## 확정된 사항 (실측 완료)
 
-- `NUTRITIONS.basis` 실제 값은 식약처 Open API 데이터를 확인하기 전까지 확정하지 않는다 (`mieum_on_기획서_v1.md` §11.2, §11.3 — 푸드QR API 서비스키 발급 후 검증 예정). 그 전까지 Entity/DTO를 만들 때 `basis` 컬럼 자체는 두되, 하드코딩된 가정값을 프로덕션 로직에 박아 넣지 않는다.
+- `NUTRITIONS.basis`: 푸드QR API(`ntrtnIndctCd`) 실측 결과 기준이 **"총 내용량당"**으로 내려온다. `PER_100G`/`PER_SERVING` 어디에도 해당하지 않아 `PER_TOTAL`을 추가했다. `PER_TOTAL`일 때는 `total_content`/`total_content_unit` 없이는 수치(예: "235kcal")가 해석 불가능하므로 반드시 함께 저장한다 — 이 두 컬럼은 `V9__add_nutrition_total_content.sql`에서 추가했다 — 이 브랜치의 베이스(`feature/external-api-base`)가 이미 `V5`를 쓰고 있어 원래 `V4`로는 Flyway 순서 오류가 나서 번호를 다시 매겼다.
+- **실제 API 소스**: 기획서 v1 §11.3이 후보로 적어둔 data.go.kr(15143798)이 아니라, 실제 발급받은 서비스키는 **푸드QR 포털(portal.foodqr.kr, 호출은 foodqr.kr/openapi/service)** 전용이다. `global/foodqr/PortalFoodQrClient`가 이 API를 호출한다.
+
+## 탐색 API
+
+| Method | Path | 비고 |
+|---|---|---|
+| GET | `/api/products` | `keyword`·`barcode`·`category` 모두 선택. 바코드는 제품을 하나로 특정하므로 우선하고, 나머지 둘은 함께 걸 수 있다 |
+| GET | `/api/products/categories` | 카테고리와 그 안의 제품 수 (기능정의서 v2 §2 "카테고리 조회") |
+
+- `category`는 코드가 아니라 자유 문자열이다(`PRODUCTS.category`). 별도 카테고리 마스터 테이블이 없으므로 목록은 실제 등록된 제품에서 `GROUP BY`로 만든다 — 제품이 하나도 없는 카테고리는 애초에 존재하지 않는다.
+- 카테고리가 비어 있는 제품은 목록에서 제외한다. 푸드QR로 임포트한 제품은 카테고리가 없을 수 있는데, 이름 없는 카테고리를 화면에 노출할 이유가 없다.
+- 빈 문자열 파라미터(`?category=`)는 조건을 걸지 않은 것으로 본다. 프론트가 입력값을 비웠을 때 결과가 0건이 되면 안 된다.
+- `/api/products/categories`는 `/api/products/{productId}`와 같은 자리에 있지만, 매핑 우선순위는 선언 순서가 아니라 패턴의 구체성으로 정해져 리터럴 경로가 먼저 매칭된다. 이 경로 아래에 리터럴 세그먼트를 더 추가할 때도 같은 규칙이 적용된다.
 
 ## 컨벤션
 

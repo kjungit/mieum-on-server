@@ -6,12 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.example.mieumonserver.domain.ingredient.dto.request.IngredientCreateRequest;
 import org.example.mieumonserver.domain.ingredient.dto.request.IngredientUpdateRequest;
 import org.example.mieumonserver.domain.ingredient.dto.response.IngredientDetailResponse;
 import org.example.mieumonserver.domain.ingredient.dto.response.IngredientSummaryResponse;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
+import org.example.mieumonserver.domain.ingredient.entity.IngredientAlias;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientAliasRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
@@ -143,6 +145,19 @@ class IngredientServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.DUPLICATE_RESOURCE);
+    }
+
+    @Test
+    void 이름과_별칭을_합쳐_성분_ID_맵을_만든다() {
+        Ingredient milk = ingredientOf(1L, "우유");
+        when(ingredientRepository.findAll()).thenReturn(List.of(milk));
+        IngredientAlias alias =
+                IngredientAlias.builder().ingredient(milk).aliasName("전지분유").build();
+        when(ingredientAliasRepository.findAll()).thenReturn(List.of(alias));
+
+        Map<String, Long> lookup = ingredientService.ingredientIdLookup();
+
+        assertThat(lookup).containsEntry("우유", 1L).containsEntry("전지분유", 1L);
     }
 
     private Ingredient ingredientOf(Long id, String name) {

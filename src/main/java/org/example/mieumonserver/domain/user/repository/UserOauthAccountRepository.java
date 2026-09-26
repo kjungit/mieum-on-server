@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface UserOauthAccountRepository extends JpaRepository<UserOauthAccount, Long> {
 
     Optional<UserOauthAccount> findByProviderAndProviderUserId(OauthProvider provider, String providerUserId);
+
+    void deleteAllByUserId(Long userId);
 }

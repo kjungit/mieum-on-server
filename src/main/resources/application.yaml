@@ -9,6 +9,12 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  # 외부 API 클라이언트(푸드QR/Gemini/CLOVA)가 주입받는 RestClient.Builder에 적용된다.
+  # 푸드QR은 바코드 1건당 4회 순차 호출이라 read-timeout을 짧게 잡는다.
+  http:
+    client:
+      connect-timeout: 3s
+      read-timeout: 5s
 
 jwt:
   secret: ${JWT_SECRET:}
@@ -21,3 +27,30 @@ app:
   oauth:
     callback-base-url: ${APP_BASE_URL:http://localhost:8080}
     app-redirect-uri: ${APP_OAUTH_REDIRECT_URI:mieumon://oauth-callback}
+  batch:
+    # 인스턴스를 2대 이상 띄우면 배치가 중복 실행된다 — 그때는 한 대만 true로 둔다.
+    enabled: ${APP_BATCH_ENABLED:true}
+  data-retention:
+    # 탈퇴 후 개인정보 보관 일수. 기획서 v1 §11.1 이슈#2는 1년으로 정했지만 최종 기간은
+    # 법률 검토(이슈#6) 후 재확인 대상이라 설정값으로 뺐다.
+    withdrawn-user-days: ${APP_WITHDRAWN_USER_RETENTION_DAYS:365}
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://10.0.2.2:3000}
+
+ai:
+  vendor: ${AI_VENDOR:none} # none | gemini
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    embedding-model: ${GEMINI_EMBEDDING_MODEL:text-embedding-004}
+    chat-model: ${GEMINI_CHAT_MODEL:gemini-2.0-flash}
+ocr:
+  vendor: ${OCR_VENDOR:none} # none | clova
+  clova:
+    invoke-url: ${CLOVA_OCR_INVOKE_URL:}
+    secret-key: ${CLOVA_OCR_SECRET_KEY:}
+
+foodqr:
+  vendor: ${FOODQR_VENDOR:none} # none | portal
+  portal:
+    base-url: ${FOODQR_BASE_URL:https://foodqr.kr/openapi/service}
+    access-key: ${MFDS_FOODQR_SERVICE_KEY:}

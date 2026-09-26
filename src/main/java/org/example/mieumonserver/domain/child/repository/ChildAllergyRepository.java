@@ -13,4 +13,6 @@ public interface ChildAllergyRepository extends JpaRepository<ChildAllergy, Long
     List<ChildAllergy> findAllByChild(Child child);
 
     void deleteAllByChild(Child child);
+
+    void deleteAllByChildIn(List<Child> children);
 }

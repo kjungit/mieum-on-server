@@ -6,12 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.util.Optional;
 import org.example.mieumonserver.domain.user.dto.request.LoginRequest;
 import org.example.mieumonserver.domain.user.dto.request.SignUpRequest;
 import org.example.mieumonserver.domain.user.dto.response.SignUpResponse;
 import org.example.mieumonserver.domain.user.dto.response.TokenResponse;
 import org.example.mieumonserver.domain.user.entity.User;
+import org.example.mieumonserver.domain.user.repository.RefreshTokenRepository;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
@@ -31,6 +33,9 @@ class AuthServiceTest {
     private UserRepository userRepository;
 
     @Mock
+    private RefreshTokenRepository refreshTokenRepository;
+
+    @Mock
     private PasswordEncoder passwordEncoder;
 
     @Mock
@@ -40,7 +45,7 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, passwordEncoder, jwtTokenProvider);
+        authService = new AuthService(userRepository, refreshTokenRepository, passwordEncoder, jwtTokenProvider);
     }
 
     @Test
@@ -79,8 +84,9 @@ class AuthServiceTest {
         LoginRequest request = new LoginRequest("user@mieumon.com", "raw-password");
         when(userRepository.findByEmail(request.email())).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(request.password(), user.getPassword())).thenReturn(true);
-        when(jwtTokenProvider.generateAccessToken(1L)).thenReturn("access-token");
+        when(jwtTokenProvider.generateAccessToken(1L, "USER")).thenReturn("access-token");
         when(jwtTokenProvider.generateRefreshToken(1L)).thenReturn("refresh-token");
+        when(jwtTokenProvider.getExpiration("refresh-token")).thenReturn(Instant.now().plusSeconds(3600));
 
         TokenResponse response = authService.login(request);
 

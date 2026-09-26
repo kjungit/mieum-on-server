@@ -20,7 +20,8 @@ public enum ErrorCode {
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "U002", "이메일 또는 비밀번호가 올바르지 않습니다."),
     WITHDRAWN_USER(HttpStatus.FORBIDDEN, "U003", "탈퇴한 계정입니다."),
     INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "U004", "유효하지 않은 토큰입니다."),
-    EXPIRED_TOKEN(HttpStatus.UNAUTHORIZED, "U005", "만료된 토큰입니다.");
+    EXPIRED_TOKEN(HttpStatus.UNAUTHORIZED, "U005", "만료된 토큰입니다."),
+    ACCESS_DENIED(HttpStatus.FORBIDDEN, "U006", "접근 권한이 없습니다.");
 
     private final HttpStatus status;
     private final String code;

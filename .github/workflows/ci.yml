@@ -1,8 +1,8 @@
 name: CI
 
 on:
+  # base 브랜치를 가리지 않는다 — 기능 브랜치 위에 쌓은 PR도 검증 없이 머지되지 않도록 한다.
   pull_request:
-    branches: [dev, main]
   push:
     branches: [dev, main]
 

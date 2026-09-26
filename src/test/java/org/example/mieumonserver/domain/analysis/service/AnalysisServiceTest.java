@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
@@ -21,13 +22,19 @@ import org.example.mieumonserver.domain.ingredient.entity.AnalysisEvidence;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientRule;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
+import org.example.mieumonserver.domain.ingredient.entity.Nutrient;
+import org.example.mieumonserver.domain.ingredient.entity.NutritionThreshold;
+import org.example.mieumonserver.domain.ingredient.entity.ThresholdBasis;
 import org.example.mieumonserver.domain.ingredient.entity.RuleType;
 import org.example.mieumonserver.domain.ingredient.entity.Severity;
 import org.example.mieumonserver.domain.ingredient.repository.AnalysisEvidenceRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRuleRepository;
+import org.example.mieumonserver.domain.ingredient.repository.NutritionThresholdRepository;
+import org.example.mieumonserver.domain.product.dto.response.NutritionResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
+import org.example.mieumonserver.domain.product.entity.NutritionBasis;
 import org.example.mieumonserver.domain.product.entity.ProductSource;
 import org.example.mieumonserver.domain.product.service.ProductService;
 import org.example.mieumonserver.global.exception.BusinessException;
@@ -63,12 +70,20 @@ class AnalysisServiceTest {
     @Mock
     private AnalysisEvidenceRepository analysisEvidenceRepository;
 
+    @Mock
+    private NutritionThresholdRepository nutritionThresholdRepository;
+
     private AnalysisService analysisService;
 
     @BeforeEach
     void setUp() {
         analysisService = new AnalysisService(
-                childService, childAllergyService, productService, ingredientRuleRepository, analysisEvidenceRepository);
+                childService,
+                childAllergyService,
+                productService,
+                ingredientRuleRepository,
+                analysisEvidenceRepository,
+                nutritionThresholdRepository);
     }
 
     @Test
@@ -284,6 +299,52 @@ class AnalysisServiceTest {
                 .isInstanceOf(BusinessException.class);
     }
 
+    @Test
+    void 나트륨이_임계치를_넘으면_주의_항목으로_잡히고_등급에_반영된다() {
+        givenChild(12, List.of());
+        givenProductWithNutrition(per100g(60, BigDecimal.valueOf(80)));
+        when(nutritionThresholdRepository.findApplicable(12)).thenReturn(List.of(sodiumThreshold(50)));
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.nutritionFindings()).hasSize(1);
+        assertThat(response.nutritionFindings().getFirst().nutrient()).isEqualTo(Nutrient.SODIUM);
+        assertThat(response.overallGrade()).isEqualTo(Severity.YELLOW);
+    }
+
+    @Test
+    void 나트륨이_임계치_이하면_GREEN을_유지한다() {
+        givenChild(12, List.of());
+        givenProductWithNutrition(per100g(60, BigDecimal.valueOf(50)));
+        when(nutritionThresholdRepository.findApplicable(12)).thenReturn(List.of(sodiumThreshold(50)));
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.nutritionFindings()).isEmpty();
+        assertThat(response.overallGrade()).isEqualTo(Severity.GREEN);
+    }
+
+    @Test
+    void 영양정보가_없는_제품은_임계치를_조회하지_않는다() {
+        givenChild(12, List.of());
+        givenProductWithoutIngredients(null);
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.nutritionFindings()).isEmpty();
+        verify(nutritionThresholdRepository, never()).findApplicable(anyInt());
+    }
+
+    @Test
+    void 알레르기_경고가_있으면_영양_주의가_있어도_RED가_유지된다() {
+        givenChild(12, List.of(new ChildAllergyResponse(INGREDIENT_ID, "성분", AllergyStatus.HAS)));
+        givenProductWithIngredients(null, List.of(allergyRule(1L)), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.RED);
+    }
+
     private void givenChild(int ageMonths, List<ChildAllergyResponse> allergies) {
         ChildResponse child = new ChildResponse(CHILD_ID, "아이", LocalDate.now().minusMonths(ageMonths), ageMonths, Gender.MALE);
         when(childService.getChild(USER_ID, CHILD_ID)).thenReturn(child);
@@ -326,6 +387,31 @@ class AnalysisServiceTest {
             List<Long> ruleIds = rules.stream().map(IngredientRule::getId).toList();
             when(analysisEvidenceRepository.findAllByIngredientRule_IdIn(ruleIds)).thenReturn(evidences);
         }
+    }
+
+    private void givenProductWithNutrition(NutritionResponse nutrition) {
+        ProductDetailResponse product = new ProductDetailResponse(
+                PRODUCT_ID, null, "제품", "제조사", null, null, null, null, ProductSource.SELF, List.of(), nutrition);
+        when(productService.getDetail(PRODUCT_ID)).thenReturn(product);
+    }
+
+    private NutritionResponse per100g(Integer calories, BigDecimal sodium) {
+        return new NutritionResponse(NutritionBasis.PER_100G, calories, null, null, null, null, sodium, null, null);
+    }
+
+    private NutritionThreshold sodiumThreshold(double value) {
+        return NutritionThreshold.builder()
+                .nutrient(Nutrient.SODIUM)
+                .basis(ThresholdBasis.PER_100G)
+                .minAgeMonth(0)
+                .maxAgeMonth(36)
+                .thresholdValue(BigDecimal.valueOf(value))
+                .severity(Severity.YELLOW)
+                .sourceOrg("WHO Regional Office for Europe")
+                .sourceTitle("Ending inappropriate promotion of commercially available complementary foods (2019)")
+                .sourceUrl("https://example.org")
+                .description("100g당 나트륨 50mg을 넘습니다.")
+                .build();
     }
 
     private void givenTriggerProduct(Long productId, String category) {

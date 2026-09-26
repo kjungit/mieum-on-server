@@ -13,4 +13,5 @@ public record AiExplanationPrompt(
         List<String> allergyWarningIngredients,
         List<String> allergyNeedsReviewIngredients,
         List<String> ageWarnings,
-        List<String> cautionWarnings) {}
+        List<String> cautionWarnings,
+        List<String> nutritionWarnings) {}

@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import com.jayway.jsonpath.JsonPath;
 import org.example.mieumonserver.domain.user.entity.User;
+import org.example.mieumonserver.domain.user.entity.UserRole;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
 import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,9 +39,14 @@ class IngredientControllerTest {
     @BeforeEach
     void setUp() {
         mvcTester = create(mockMvc);
-        User user = userRepository.save(
-                User.builder().email("ingredient-tester@mieumon.com").password("x").nickname("운영자").build());
-        accessToken = jwtTokenProvider.generateAccessToken(user.getId());
+        // 이 컨트롤러의 쓰기 API는 ADMIN 전용이다 (global/security/SecurityConfig).
+        User user = userRepository.save(User.builder()
+                .email("ingredient-tester@mieumon.com")
+                .password("x")
+                .nickname("운영자")
+                .role(UserRole.ADMIN)
+                .build());
+        accessToken = jwtTokenProvider.generateAccessToken(user.getId(), UserRole.ADMIN.name());
     }
 
     @Test

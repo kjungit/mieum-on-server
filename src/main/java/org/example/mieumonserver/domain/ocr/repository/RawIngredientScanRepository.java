@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface RawIngredientScanRepository extends JpaRepository<RawIngredientScan, Long> {
 
     List<RawIngredientScan> findAllByUserId(Long userId);
+
+    void deleteAllByUserId(Long userId);
 }

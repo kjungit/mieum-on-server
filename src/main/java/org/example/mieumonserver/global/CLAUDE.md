@@ -6,13 +6,14 @@
 
 ```text
 global/
-├── config/       JPA, Swagger/OpenAPI, CORS 등 설정 클래스
+├── config/       JPA(JpaAuditingConfig), CORS(CorsConfig), 정적 리소스(WebConfig), 스케줄링(SchedulingConfig) 설정 클래스
 ├── exception/    GlobalExceptionHandler(@RestControllerAdvice), 커스텀 예외, ErrorCode, ErrorResponse
 ├── common/       BaseEntity, 공통 API 응답 래퍼, 공통 유틸
 ├── security/     인증/인가 (JWT)
-├── storage/      ImageStorage 추상화 — 로컬 개발용 LocalFileImageStorage, 운영 구현체(S3 등)는 나중에 교체
-├── ocr/          OcrClient 추상화 — 벤더(CLOVA OCR/Google Vision) 미정이라 NotConfiguredOcrClient만 존재
-├── ai/           AiExplanationClient 추상화 — 벤더(OpenAI 등) 미정이라 NotConfiguredAiExplanationClient만 존재
+├── storage/      ImageStorage 추상화(upload/delete) — 로컬 개발용 LocalFileImageStorage, 운영 구현체(S3 등)는 나중에 교체
+├── foodqr/       FoodQrClient 추상화 — foodqr.vendor=portal이면 PortalFoodQrClient, none(기본값)이면 NotConfiguredFoodQrClient
+├── ocr/          OcrClient 추상화 — ocr.vendor=clova면 ClovaOcrClient, none(기본값)이면 NotConfiguredOcrClient
+├── ai/           AiExplanationClient/ChatCompletionClient/EmbeddingClient 추상화 — ai.vendor=gemini면 Gemini* 구현체, none(기본값)이면 NotConfigured*
 └── oauth/        OAuth2Client 추상화(카카오/구글) + OneTimeCodeStore(딥링크 교환코드/CSRF state 저장) —
                   실제 벤더 키 미확보라 NotConfiguredOAuth2Client만 존재
 ```
@@ -23,11 +24,13 @@ global/
 - **예외 응답**: 프로젝트 전역에서 동일한 에러 응답 구조(`ErrorCode` + `ErrorResponse`)를 쓴다. 도메인 서비스에서 즉흥적으로 다른 형태의 에러를 응답하지 않는다.
 - **security**: 이메일-비밀번호 로그인에 더해 소셜 로그인(카카오/구글, `global/oauth` + `domain/user/service/OAuthLoginService`)도 구현되어 있다. 네이버는 아직 미구현(`OAuth2ClientConfig`에 `@Bean("NAVER")`만 추가하면 되는 구조). 이메일 자동 병합 정책은 `mieum_on_기획서_v1.md` §11.1 이슈#1 + `domain/user/CLAUDE.md` 참고 — provider가 이메일 인증을 보장하지 않으면 기존 계정에 자동 연결하지 않는다.
 - 비밀번호는 반드시 해시(BCrypt 등)로 저장하고, 어떤 로그에도 access token/refresh token/password 원문을 출력하지 않는다 (루트 `CLAUDE.md` Security 규칙).
+- **storage**: `ImageStorage.delete`는 이미 없는 파일이어도 예외를 던지지 않는다 — 개인정보 파기 배치가 한 건 때문에 멈추면 나머지 사용자의 파기가 밀린다. 구현체를 새로 만들 때 이 계약을 지킨다.
+- **스케줄링**: `@Scheduled` 작업은 이 패키지가 아니라 최상위 `batch` 패키지에 둔다(도메인 로직이기 때문). 여기에는 `@EnableScheduling` 설정만 있다.
 
 ## build.gradle / 실행 환경
 
 `spring-boot-starter-data-jpa`, PostgreSQL 드라이버, `spring-boot-starter-validation`, Lombok을 추가해뒀다. 테스트는 H2(`testRuntimeOnly`)로 컨텍스트를 띄운다 (`src/test/resources/application.yaml`).
 
 - `src/main/resources/application.yaml`의 `spring.datasource`는 `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` 환경변수를 읽는다. 실제 값은 `.env`/배포 환경에만 두고 커밋하지 않는다.
-- `spring.jpa.hibernate.ddl-auto: validate`로 안전하게 잡아뒀다 — Hibernate가 스키마를 자동으로 바꾸지 않는다. 실제 DB에는 마이그레이션 도구(Flyway/Liquibase 등)로 스키마를 만들어야 한다. **아직 마이그레이션 도구는 도입되어 있지 않다 — Entity를 실제 DB에 반영하기 전에 결정해야 한다.**
+- `spring.jpa.hibernate.ddl-auto: validate`로 안전하게 잡아뒀다 — Hibernate가 스키마를 자동으로 바꾸지 않는다. 실제 스키마는 **Flyway 마이그레이션**(`src/main/resources/db/migration`)으로 만든다. Entity를 바꾸면 마이그레이션도 함께 추가한다. 단, 테스트는 H2 + `flyway.enabled=false`라 마이그레이션이 실행되지 않으므로, 마이그레이션 자체는 PostgreSQL에 직접 적용해 확인해야 한다.
 - `spring.jpa.open-in-view: false` — 트랜잭션 밖(뷰/직렬화 시점)에서 지연 로딩이 일어나지 않게 막아둔 것. 지연 로딩이 필요한 데이터는 Service 트랜잭션 안에서 미리 조회해서 DTO로 변환한다.
