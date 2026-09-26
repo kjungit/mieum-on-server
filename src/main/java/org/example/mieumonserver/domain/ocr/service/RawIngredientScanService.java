@@ -1,15 +1,14 @@
 package org.example.mieumonserver.domain.ocr.service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import org.example.mieumonserver.domain.child.service.ChildService;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientAliasRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.ingredient.util.IngredientNameMatcher;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanItemResponse;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanResponse;
@@ -38,7 +37,7 @@ public class RawIngredientScanService {
     private final RawIngredientScanRepository rawIngredientScanRepository;
     private final RawIngredientScanItemRepository rawIngredientScanItemRepository;
     private final IngredientRepository ingredientRepository;
-    private final IngredientAliasRepository ingredientAliasRepository;
+    private final IngredientService ingredientService;
 
     public RawIngredientScanService(
             ChildService childService,
@@ -47,14 +46,14 @@ public class RawIngredientScanService {
             RawIngredientScanRepository rawIngredientScanRepository,
             RawIngredientScanItemRepository rawIngredientScanItemRepository,
             IngredientRepository ingredientRepository,
-            IngredientAliasRepository ingredientAliasRepository) {
+            IngredientService ingredientService) {
         this.childService = childService;
         this.imageStorage = imageStorage;
         this.ocrClient = ocrClient;
         this.rawIngredientScanRepository = rawIngredientScanRepository;
         this.rawIngredientScanItemRepository = rawIngredientScanItemRepository;
         this.ingredientRepository = ingredientRepository;
-        this.ingredientAliasRepository = ingredientAliasRepository;
+        this.ingredientService = ingredientService;
     }
 
     @Transactional
@@ -67,7 +66,7 @@ public class RawIngredientScanService {
         String imageUrl = imageStorage.upload(image);
         String rawText = ocrClient.extractText(image);
         List<String> rawTexts = IngredientTextParser.parse(rawText);
-        Map<String, Long> ingredientIdByText = buildIngredientIdLookup();
+        Map<String, Long> ingredientIdByText = ingredientService.ingredientIdLookup();
 
         RawIngredientScan scan = rawIngredientScanRepository.save(RawIngredientScan.builder()
                 .userId(userId)
@@ -138,19 +137,6 @@ public class RawIngredientScanService {
 
         return new RawIngredientScanResponse(
                 scan.getId(), scan.getChildId(), scan.getImageUrl(), scan.getOcrRawText(), itemResponses, scan.getCreatedAt());
-    }
-
-    /**
-     * 이름/별칭 → 성분 ID 맵. MVP 규모를 가정한 단순 조회(findAll 2회) — 성분 마스터 데이터가
-     * 커지면 인덱스 조회로 바꿔야 할 지점이다.
-     */
-    private Map<String, Long> buildIngredientIdLookup() {
-        Map<String, Long> lookup = new HashMap<>();
-        ingredientRepository.findAll().forEach(ingredient -> lookup.put(ingredient.getName().trim(), ingredient.getId()));
-        ingredientAliasRepository
-                .findAll()
-                .forEach(alias -> lookup.put(alias.getAliasName().trim(), alias.getIngredient().getId()));
-        return lookup;
     }
 
     private void validateImage(MultipartFile image) {

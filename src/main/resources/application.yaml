@@ -45,3 +45,9 @@ ocr:
   clova:
     invoke-url: ${CLOVA_OCR_INVOKE_URL:}
     secret-key: ${CLOVA_OCR_SECRET_KEY:}
+
+foodqr:
+  vendor: ${FOODQR_VENDOR:none} # none | portal
+  portal:
+    base-url: ${FOODQR_BASE_URL:https://foodqr.kr/openapi/service}
+    access-key: ${MFDS_FOODQR_SERVICE_KEY:}

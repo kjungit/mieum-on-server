@@ -3,6 +3,8 @@ package org.example.mieumonserver.domain.product.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -42,12 +44,19 @@ class ProductServiceTest {
     @Mock
     private IngredientRepository ingredientRepository;
 
+    @Mock
+    private FoodQrImportService foodQrImportService;
+
     private ProductService productService;
 
     @BeforeEach
     void setUp() {
         productService = new ProductService(
-                productRepository, productIngredientRepository, nutritionRepository, ingredientRepository);
+                productRepository,
+                productIngredientRepository,
+                nutritionRepository,
+                ingredientRepository,
+                foodQrImportService);
     }
 
     @Test
@@ -139,6 +148,40 @@ class ProductServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.DUPLICATE_RESOURCE);
+    }
+
+    @Test
+    void 바코드가_자체_DB에_있으면_푸드QR을_호출하지_않는다() {
+        Product product = productOf(1L, "아기 과자", "8801234567890");
+        when(productRepository.findByBarcode("8801234567890")).thenReturn(Optional.of(product));
+
+        List<ProductSummaryResponse> result = productService.list(null, "8801234567890");
+
+        assertThat(result).hasSize(1);
+        verify(foodQrImportService, never()).importByBarcode(any());
+    }
+
+    @Test
+    void 바코드가_자체_DB에_없으면_푸드QR로_조회해서_반환한다() {
+        when(productRepository.findByBarcode("9990000000000")).thenReturn(Optional.empty());
+        Product imported = productOf(2L, "외부 제품", "9990000000000");
+        when(foodQrImportService.importByBarcode("9990000000000"))
+                .thenReturn(Optional.of(ProductSummaryResponse.from(imported)));
+
+        List<ProductSummaryResponse> result = productService.list(null, "9990000000000");
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).name()).isEqualTo("외부 제품");
+    }
+
+    @Test
+    void 푸드QR_조회도_실패하면_빈_리스트를_반환한다() {
+        when(productRepository.findByBarcode("9990000000001")).thenReturn(Optional.empty());
+        when(foodQrImportService.importByBarcode("9990000000001")).thenReturn(Optional.empty());
+
+        List<ProductSummaryResponse> result = productService.list(null, "9990000000001");
+
+        assertThat(result).isEmpty();
     }
 
     @Test

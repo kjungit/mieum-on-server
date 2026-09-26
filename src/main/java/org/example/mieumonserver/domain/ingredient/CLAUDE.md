@@ -24,7 +24,7 @@
 
 ## 임계치 출처
 
-나트륨/당류 임계치의 출처는 확보했고 `V8__add_nutrition_thresholds.sql`에 들어 있다.
+나트륨/당류 임계치의 출처는 확보했고 `V13__add_nutrition_thresholds.sql`에 들어 있다.
 
 | 적용 연령 | 영양소 | 기준 | 출처 |
 |---|---|---|---|

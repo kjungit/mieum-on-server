@@ -3,8 +3,9 @@ package org.example.mieumonserver.domain.analysis.util;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.example.mieumonserver.domain.analysis.dto.response.NutritionFindingResponse;
 import org.example.mieumonserver.domain.ingredient.entity.Nutrient;
 import org.example.mieumonserver.domain.ingredient.entity.NutritionThreshold;
@@ -23,6 +24,12 @@ import org.example.mieumonserver.domain.product.entity.NutritionBasis;
  *
  * <p>푸드QR로 임포트한 제품은 영양정보가 총 내용량당(PER_TOTAL) 기준이라 PER_100G/PER_SERVING
  * 임계치가 전부 걸리지 않고, 영양성분/열량 비율인 PER_100KCAL 임계치만 적용된다.
+ *
+ * <p><b>같은 영양소는 finding을 하나만 낸다.</b> 같은 근거(WHO 이유보충식 모델 등)를 분모가
+ * 다른 두 임계치(PER_100KCAL/PER_100G)로 함께 시드해둔 경우, 두 분모 모두에 해당하는 제품은
+ * 둘 다 넘겨서 같은 영양소에 대해 중복된 주의 문구가 뜰 수 있다 — 더 심각한(높은 severity) 쪽만
+ * 남긴다. {@code NutritionThresholdRepository}가 이미 같은 취지로 나이 구간 경계가 겹치지 않게
+ * 막아둔 것과 같은 원칙이다.
  */
 public final class NutritionEvaluator {
 
@@ -37,7 +44,7 @@ public final class NutritionEvaluator {
         if (nutrition == null) {
             return List.of();
         }
-        List<NutritionFindingResponse> findings = new ArrayList<>();
+        Map<Nutrient, NutritionFindingResponse> findingsByNutrient = new LinkedHashMap<>();
         for (NutritionThreshold threshold : thresholds) {
             if (!threshold.appliesTo(ageMonths)) {
                 continue;
@@ -46,7 +53,7 @@ public final class NutritionEvaluator {
             if (measured == null || measured.compareTo(threshold.getThresholdValue()) <= 0) {
                 continue;
             }
-            findings.add(new NutritionFindingResponse(
+            NutritionFindingResponse finding = new NutritionFindingResponse(
                     threshold.getNutrient(),
                     threshold.getBasis(),
                     measured,
@@ -55,9 +62,14 @@ public final class NutritionEvaluator {
                     threshold.getDescription(),
                     threshold.getSourceOrg(),
                     threshold.getSourceTitle(),
-                    threshold.getSourceUrl()));
+                    threshold.getSourceUrl());
+            findingsByNutrient.merge(threshold.getNutrient(), finding, NutritionEvaluator::moreSevere);
         }
-        return List.copyOf(findings);
+        return List.copyOf(findingsByNutrient.values());
+    }
+
+    private static NutritionFindingResponse moreSevere(NutritionFindingResponse a, NutritionFindingResponse b) {
+        return b.severity().ordinal() > a.severity().ordinal() ? b : a;
     }
 
     /** 비교할 수 없으면(값 없음 / 분모 불일치 / 열량 0) null을 돌려주고 호출부가 그 항목을 건너뛴다. */
