@@ -4,7 +4,12 @@
 
 ## 우선순위 — 먼저 읽을 것
 
-이 도메인은 **P0(MVP) 범위가 아니다** (`mieum_on_기능정의서_v2.md` 16장). `domain/user`, `domain/child`, `domain/product`, `domain/ingredient`, `domain/ocr`, `domain/analysis`가 먼저 구현된 뒤에 착수한다. 지금 단계에서 이 패키지의 Entity를 미리 만들 필요는 없다.
+이 도메인은 P0(MVP) 범위가 아니다 (`mieum_on_기능정의서_v2.md` 16장).
+
+- **FAVORITES / RECENT_VIEWS (P1)**: 구현 완료. `FavoriteController`, `RecentViewController` 참고.
+- **INTAKE_RECORDS (P2)**: Repository까지만 있다(`IntakeRecordRepository` — 탈퇴 회원 파기 배치가
+  `deleteAllByChildIdIn`으로 사용 중). Service/Controller는 아직 없다. 착수 전에 기능정의서 P2
+  범위를 먼저 확인한다.
 
 ## 테이블
 

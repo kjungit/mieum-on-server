@@ -70,6 +70,7 @@ public class GeminiAiExplanationClient implements AiExplanationClient {
         GeminiContents.appendList(sb, "알레르기 재확인 필요 성분", prompt.allergyNeedsReviewIngredients());
         GeminiContents.appendList(sb, "연령 주의", prompt.ageWarnings());
         GeminiContents.appendList(sb, "그 외 주의 성분", prompt.cautionWarnings());
+        GeminiContents.appendList(sb, "영양 기준 초과", prompt.nutritionWarnings());
         return sb.toString();
     }
 }

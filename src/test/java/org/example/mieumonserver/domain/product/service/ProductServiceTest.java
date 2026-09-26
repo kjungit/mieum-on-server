@@ -155,7 +155,7 @@ class ProductServiceTest {
         Product product = productOf(1L, "아기 과자", "8801234567890");
         when(productRepository.findByBarcode("8801234567890")).thenReturn(Optional.of(product));
 
-        List<ProductSummaryResponse> result = productService.list(null, "8801234567890");
+        List<ProductSummaryResponse> result = productService.list(null, "8801234567890", null);
 
         assertThat(result).hasSize(1);
         verify(foodQrImportService, never()).importByBarcode(any());
@@ -168,7 +168,7 @@ class ProductServiceTest {
         when(foodQrImportService.importByBarcode("9990000000000"))
                 .thenReturn(Optional.of(ProductSummaryResponse.from(imported)));
 
-        List<ProductSummaryResponse> result = productService.list(null, "9990000000000");
+        List<ProductSummaryResponse> result = productService.list(null, "9990000000000", null);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).name()).isEqualTo("외부 제품");
@@ -179,7 +179,7 @@ class ProductServiceTest {
         when(productRepository.findByBarcode("9990000000001")).thenReturn(Optional.empty());
         when(foodQrImportService.importByBarcode("9990000000001")).thenReturn(Optional.empty());
 
-        List<ProductSummaryResponse> result = productService.list(null, "9990000000001");
+        List<ProductSummaryResponse> result = productService.list(null, "9990000000001", null);
 
         assertThat(result).isEmpty();
     }

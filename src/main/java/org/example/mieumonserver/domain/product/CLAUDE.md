@@ -18,6 +18,18 @@
 - `NUTRITIONS.basis`: 푸드QR API(`ntrtnIndctCd`) 실측 결과 기준이 **"총 내용량당"**으로 내려온다. `PER_100G`/`PER_SERVING` 어디에도 해당하지 않아 `PER_TOTAL`을 추가했다. `PER_TOTAL`일 때는 `total_content`/`total_content_unit` 없이는 수치(예: "235kcal")가 해석 불가능하므로 반드시 함께 저장한다 — 이 두 컬럼은 `V9__add_nutrition_total_content.sql`에서 추가했다 — 이 브랜치의 베이스(`feature/external-api-base`)가 이미 `V5`를 쓰고 있어 원래 `V4`로는 Flyway 순서 오류가 나서 번호를 다시 매겼다.
 - **실제 API 소스**: 기획서 v1 §11.3이 후보로 적어둔 data.go.kr(15143798)이 아니라, 실제 발급받은 서비스키는 **푸드QR 포털(portal.foodqr.kr, 호출은 foodqr.kr/openapi/service)** 전용이다. `global/foodqr/PortalFoodQrClient`가 이 API를 호출한다.
 
+## 탐색 API
+
+| Method | Path | 비고 |
+|---|---|---|
+| GET | `/api/products` | `keyword`·`barcode`·`category` 모두 선택. 바코드는 제품을 하나로 특정하므로 우선하고, 나머지 둘은 함께 걸 수 있다 |
+| GET | `/api/products/categories` | 카테고리와 그 안의 제품 수 (기능정의서 v2 §2 "카테고리 조회") |
+
+- `category`는 코드가 아니라 자유 문자열이다(`PRODUCTS.category`). 별도 카테고리 마스터 테이블이 없으므로 목록은 실제 등록된 제품에서 `GROUP BY`로 만든다 — 제품이 하나도 없는 카테고리는 애초에 존재하지 않는다.
+- 카테고리가 비어 있는 제품은 목록에서 제외한다. 푸드QR로 임포트한 제품은 카테고리가 없을 수 있는데, 이름 없는 카테고리를 화면에 노출할 이유가 없다.
+- 빈 문자열 파라미터(`?category=`)는 조건을 걸지 않은 것으로 본다. 프론트가 입력값을 비웠을 때 결과가 0건이 되면 안 된다.
+- `/api/products/categories`는 `/api/products/{productId}`와 같은 자리에 있지만, 매핑 우선순위는 선언 순서가 아니라 패턴의 구체성으로 정해져 리터럴 경로가 먼저 매칭된다. 이 경로 아래에 리터럴 세그먼트를 더 추가할 때도 같은 규칙이 적용된다.
+
 ## 컨벤션
 
 - 제품 상세 조회는 `PRODUCT_INGREDIENTS`(N:M)와 `NUTRITIONS`(1:1)를 함께 가져오는 경우가 많다 — N+1이 발생하기 쉬운 지점이다. fetch join이나 별도 배치 조회로 해결하고, 반복문 안에서 개별 쿼리를 날리지 않는다.

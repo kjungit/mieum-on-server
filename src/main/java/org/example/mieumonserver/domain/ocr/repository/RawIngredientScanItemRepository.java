@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface RawIngredientScanItemRepository extends JpaRepository<RawIngredientScanItem, Long> {
 
     List<RawIngredientScanItem> findAllByRawIngredientScan(RawIngredientScan rawIngredientScan);
+
+    void deleteAllByRawIngredientScanIn(List<RawIngredientScan> scans);
 }

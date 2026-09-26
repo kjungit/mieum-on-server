@@ -74,6 +74,7 @@ class AnalysisHasherTest {
                 warnings,
                 needsReview,
                 cautionFindings,
+                List.of(),
                 null,
                 "disclaimer");
     }

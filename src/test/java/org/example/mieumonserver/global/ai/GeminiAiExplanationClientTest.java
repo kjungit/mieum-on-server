@@ -39,7 +39,8 @@ class GeminiAiExplanationClientTest {
                 List.of("대두"),
                 List.of("밀"),
                 List.of("제조사 권장 연령(36개월 이상) 미만"),
-                List.of("나트륨"));
+                List.of("나트륨"),
+                List.of("100g당 나트륨 50mg을 넘습니다."));
     }
 
     @Test
@@ -66,6 +67,8 @@ class GeminiAiExplanationClientTest {
                 .andExpect(jsonPath("$.contents[0].parts[0].text").value(containsString("알레르기 재확인 필요 성분: 밀")))
                 .andExpect(jsonPath("$.contents[0].parts[0].text").value(containsString("그 외 주의 성분: 나트륨")))
                 .andExpect(jsonPath("$.contents[0].parts[0].text")
+                        .value(containsString("영양 기준 초과: 100g당 나트륨 50mg을 넘습니다.")))
+                .andExpect(jsonPath("$.contents[0].parts[0].text")
                         .value(containsString("등급을 새로 판단하거나 뒤집지 말고")))
                 .andRespond(withSuccess(
                         """
@@ -89,7 +92,8 @@ class GeminiAiExplanationClientTest {
                         """,
                         MediaType.APPLICATION_JSON));
 
-        client.explain(new AiExplanationPrompt("제품", "SAFE", false, List.of(), List.of(), List.of(), List.of()));
+        client.explain(
+                new AiExplanationPrompt("제품", "SAFE", false, List.of(), List.of(), List.of(), List.of(), List.of()));
 
         server.verify();
     }

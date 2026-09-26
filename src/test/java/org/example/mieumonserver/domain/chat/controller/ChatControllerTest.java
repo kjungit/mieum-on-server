@@ -3,6 +3,7 @@ package org.example.mieumonserver.domain.chat.controller;
 import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import org.example.mieumonserver.domain.user.entity.User;
+import org.example.mieumonserver.domain.user.entity.UserRole;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
 import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +39,7 @@ class ChatControllerTest {
         mvcTester = create(mockMvc);
         User user =
                 userRepository.save(User.builder().email("chat-tester@mieumon.com").password("x").nickname("테스터").build());
-        accessToken = jwtTokenProvider.generateAccessToken(user.getId());
+        accessToken = jwtTokenProvider.generateAccessToken(user.getId(), UserRole.USER.name());
     }
 
     @Test

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import com.jayway.jsonpath.JsonPath;
 import org.example.mieumonserver.domain.user.entity.User;
+import org.example.mieumonserver.domain.user.entity.UserRole;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
 import org.example.mieumonserver.global.ocr.OcrClient;
 import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
@@ -46,13 +47,22 @@ class RawIngredientScanControllerTest {
 
     private MockMvcTester mvcTester;
     private String accessToken;
+    private String adminToken;
 
     @BeforeEach
     void setUp() {
         mvcTester = create(mockMvc);
         User user = userRepository.save(
                 User.builder().email("ocr-tester@mieumon.com").password("x").nickname("테스터").build());
-        accessToken = jwtTokenProvider.generateAccessToken(user.getId());
+        accessToken = jwtTokenProvider.generateAccessToken(user.getId(), "USER");
+        // 성분·제품 같은 운영 데이터 쓰기는 ADMIN 전용이라, 픽스처 생성에만 별도 토큰을 쓴다.
+        User admin = userRepository.save(User.builder()
+                .email("admin-" + user.getId() + "@mieumon.com")
+                .password("x")
+                .nickname("운영자")
+                .role(UserRole.ADMIN)
+                .build());
+        adminToken = jwtTokenProvider.generateAccessToken(admin.getId(), UserRole.ADMIN.name());
     }
 
     @Test
@@ -104,7 +114,7 @@ class RawIngredientScanControllerTest {
 
         User otherUser = userRepository.save(
                 User.builder().email("other-ocr@mieumon.com").password("x").nickname("타인").build());
-        String otherToken = jwtTokenProvider.generateAccessToken(otherUser.getId());
+        String otherToken = jwtTokenProvider.generateAccessToken(otherUser.getId(), "USER");
         mvcTester
                 .get()
                 .uri("/api/ocr/scans/{id}", scanId)
@@ -118,7 +128,7 @@ class RawIngredientScanControllerTest {
         mvcTester
                 .post()
                 .uri("/api/ingredients")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"name":"%s","type":"ALLERGEN"}

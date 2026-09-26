@@ -39,15 +39,21 @@ public class User extends BaseEntity {
     @Column(name = "status", nullable = false, length = 20)
     private UserStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", nullable = false, length = 20)
+    private UserRole role;
+
     @Column(name = "withdrawn_at")
     private LocalDateTime withdrawnAt;
 
+    /** role을 지정하지 않으면 일반 사용자다 — 회원가입은 항상 이 경로로 들어온다. */
     @Builder
-    private User(String email, String password, String nickname) {
+    private User(String email, String password, String nickname, UserRole role) {
         this.email = email;
         this.password = password;
         this.nickname = nickname;
         this.status = UserStatus.ACTIVE;
+        this.role = role != null ? role : UserRole.USER;
     }
 
     public void changePassword(String encodedPassword) {

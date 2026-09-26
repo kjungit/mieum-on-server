@@ -7,6 +7,7 @@ import org.example.mieumonserver.domain.analysis.dto.response.AiExplanationRespo
 import org.example.mieumonserver.domain.analysis.dto.response.AllergyFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.CautionFindingResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.NutritionFindingResponse;
 import org.example.mieumonserver.domain.analysis.entity.AiExplanation;
 import org.example.mieumonserver.domain.analysis.repository.AiExplanationRepository;
 import org.example.mieumonserver.domain.analysis.util.AnalysisHasher;
@@ -67,7 +68,10 @@ public class AiExplanationService {
                 analysis.allergyWarnings().stream().map(AllergyFindingResponse::ingredientName).toList(),
                 analysis.allergyNeedsReview().stream().map(AllergyFindingResponse::ingredientName).toList(),
                 buildAgeWarnings(analysis.age()),
-                analysis.cautionFindings().stream().map(CautionFindingResponse::ingredientName).toList());
+                analysis.cautionFindings().stream().map(CautionFindingResponse::ingredientName).toList(),
+                analysis.nutritionFindings().stream()
+                        .map(NutritionFindingResponse::description)
+                        .toList());
     }
 
     private List<String> buildAgeWarnings(AgeAnalysisResponse age) {
