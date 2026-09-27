@@ -1,6 +1,6 @@
 # domain/analysis
 
-식품 분석 엔진 + AI 설명 도메인. 서비스의 핵심 기능이다 (`mieum_on_기획서_v1.md` 3장). ERD v1 2장의 `AI_EXPLANATIONS`와, `domain/child`/`domain/product`/`domain/ingredient` 데이터를 조합하는 분석 로직을 다룬다.
+식품 분석 엔진 + AI 설명 도메인. 서비스의 핵심 기능이다 (`.docs/mieum_on_기획서_v1.md` 3장). ERD v1 2장의 `AI_EXPLANATIONS`와, `domain/child`/`domain/product`/`domain/ingredient` 데이터를 조합하는 분석 로직을 다룬다.
 
 ## 핵심 원칙 — 반드시 지킬 것
 
@@ -20,8 +20,8 @@
 
 ## 결정된 사항
 
-- **AI 캐시 키** (`mieum_on_기획서_v1.md` §11.1 이슈#9): `analysis_hash` = `product_id` + 구조화된 분석 결과 조합의 해시. 같은 제품이라도 아이의 알레르기/연령 조건이 달라 분석 결과 조합이 다르면 별도 캐시 항목이 된다. AI를 호출하기 전에 항상 이 캐시를 먼저 조회하고, 있으면 재사용한다 (기획서 원칙: "AI 결과는 저장/재사용해 불필요한 API 비용을 줄인다").
-- **면책 문구**: 분석 결과를 사용자에게 보여줄 때는 짧은 면책 문구를 함께 노출한다. 정식 문구는 `mieum_on_기획서_v1.md` §11.4 초안을 따르되, 법률 검토 전 문구이므로 하드코딩된 상수로 관리해 나중에 한 곳에서 바꿀 수 있게 한다.
+- **AI 캐시 키** (`.docs/mieum_on_기획서_v1.md` §11.1 이슈#9): `analysis_hash` = `product_id` + 구조화된 분석 결과 조합의 해시. 같은 제품이라도 아이의 알레르기/연령 조건이 달라 분석 결과 조합이 다르면 별도 캐시 항목이 된다. AI를 호출하기 전에 항상 이 캐시를 먼저 조회하고, 있으면 재사용한다 (기획서 원칙: "AI 결과는 저장/재사용해 불필요한 API 비용을 줄인다").
+- **면책 문구**: 분석 결과를 사용자에게 보여줄 때는 짧은 면책 문구를 함께 노출한다. 정식 문구는 `.docs/mieum_on_기획서_v1.md` §11.4 초안을 따르되, 법률 검토 전 문구이므로 하드코딩된 상수로 관리해 나중에 한 곳에서 바꿀 수 있게 한다.
 - **영양 분석** (기능정의서 v2 §6.3): 나트륨/당류는 `INGREDIENT_RULES`가 아니라 `domain/ingredient`의 `NUTRITION_THRESHOLDS`로 판정한다 — 판정 근거가 원재료 목록이 아니라 제품의 `NUTRITIONS` 수치이기 때문이다. 평가는 `util/NutritionEvaluator`가 맡고, 결과(`AnalysisResponse.nutritionFindings`)는 다른 finding과 똑같이 `overallGrade` 계산에 들어간다. **임계치의 분모(`basis`)가 제품 영양정보의 기준과 맞지 않으면 비교하지 않고 건너뛴다** — 100g당 값과 1회 제공량당 값을 섞어 비교하면 틀린 판정이 나온다.
 - **제품 비교** (기능정의서 v2 11장): 별도 테이블/엔티티 없이 `AnalysisService.compare()`가 제품마다 기존 `analyze()`를 반복 호출해 `List<AnalysisResponse>`로 반환한다. "어느 제품이 더 나은지" 자동 판정은 비교 기준이 아직 정의되지 않아 다루지 않는다 — 프론트가 원시 결과를 비교해서 보여준다.
 - **대체 제품 추천** (기능정의서 v2 12장): `AnalysisService.recommendAlternatives()`가 트리거 제품과 같은 `category`의 다른 제품들에 대해 같은 아이 기준으로 `analyze()`를 반복 실행하고, `overallGrade == GREEN && !needsReview`인 제품만 골라 `ProductSummaryResponse` 목록으로 반환한다. "같은 카테고리 + 알레르기 + 연령 + 영양 조건"이라는 네 조건을 각각 재구현하지 않고, 이미 그 네 조건을 전부 반영해 등급을 산출하는 `analyze()`를 그대로 재사용한다.

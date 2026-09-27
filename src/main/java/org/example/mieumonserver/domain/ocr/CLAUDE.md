@@ -17,7 +17,7 @@
 
 ## 결정된 사항
 
-- **매칭 실패 처리** (`mieum_on_기획서_v1.md` §11.1 이슈#5): 성분 DB(`INGREDIENTS`/`INGREDIENT_ALIASES`)에 매칭되지 않은 원재료 문자열도 버리지 않는다. `RAW_INGREDIENT_SCAN_ITEMS.match_status = UNMATCHED`, `ingredient_id = null`로 남기고, 나머지 매칭된 항목으로는 분석을 계속 진행한다. 매칭 실패를 이유로 전체 스캔을 실패 처리하지 않는다.
+- **매칭 실패 처리** (`.docs/mieum_on_기획서_v1.md` §11.1 이슈#5): 성분 DB(`INGREDIENTS`/`INGREDIENT_ALIASES`)에 매칭되지 않은 원재료 문자열도 버리지 않는다. `RAW_INGREDIENT_SCAN_ITEMS.match_status = UNMATCHED`, `ingredient_id = null`로 남기고, 나머지 매칭된 항목으로는 분석을 계속 진행한다. 매칭 실패를 이유로 전체 스캔을 실패 처리하지 않는다.
 
 ## 컨벤션
 

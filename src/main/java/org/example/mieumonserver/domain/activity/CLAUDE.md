@@ -4,7 +4,7 @@
 
 ## 우선순위 — 먼저 읽을 것
 
-이 도메인은 P0(MVP) 범위가 아니다 (`mieum_on_기능정의서_v2.md` 16장).
+이 도메인은 P0(MVP) 범위가 아니다 (`.docs/mieum_on_기능정의서_v2.md` 16장).
 
 - **FAVORITES / RECENT_VIEWS (P1)**: 구현 완료. `FavoriteController`, `RecentViewController` 참고.
 - **INTAKE_RECORDS (P2)**: Repository까지만 있다(`IntakeRecordRepository` — 탈퇴 회원 파기 배치가
