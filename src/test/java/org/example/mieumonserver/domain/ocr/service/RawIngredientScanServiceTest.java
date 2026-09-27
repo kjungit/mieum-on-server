@@ -11,15 +11,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.example.mieumonserver.domain.child.service.ChildService;
-import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
-import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
 import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanResponse;
 import org.example.mieumonserver.domain.ocr.entity.RawIngredientScan;
 import org.example.mieumonserver.domain.ocr.entity.RawIngredientScanItem;
 import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanItemRepository;
 import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanRepository;
+import org.example.mieumonserver.domain.ocr.repository.ScanItemCount;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.example.mieumonserver.global.ocr.OcrClient;
@@ -29,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -53,9 +52,6 @@ class RawIngredientScanServiceTest {
     private RawIngredientScanItemRepository rawIngredientScanItemRepository;
 
     @Mock
-    private IngredientRepository ingredientRepository;
-
-    @Mock
     private IngredientService ingredientService;
 
     private RawIngredientScanService rawIngredientScanService;
@@ -68,7 +64,7 @@ class RawIngredientScanServiceTest {
                 ocrClient,
                 rawIngredientScanRepository,
                 rawIngredientScanItemRepository,
-                ingredientRepository,
+                new RawIngredientScanWriter(rawIngredientScanRepository, rawIngredientScanItemRepository),
                 ingredientService);
     }
 
@@ -77,14 +73,13 @@ class RawIngredientScanServiceTest {
         MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "data".getBytes());
         when(imageStorage.upload(image)).thenReturn("/uploads/raw.jpg");
         when(ocrClient.extractText(image)).thenReturn("정제수, 우유, XX농축액");
-        Ingredient milk = ingredientOf(1L, "우유");
         when(ingredientService.ingredientIdLookup()).thenReturn(Map.of("우유", 1L));
         when(rawIngredientScanRepository.save(any(RawIngredientScan.class))).thenAnswer(invocation -> {
             RawIngredientScan saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 100L);
             return saved;
         });
-        when(ingredientRepository.findAllById(List.of(1L))).thenReturn(List.of(milk));
+        when(ingredientService.getNamesByIds(List.of(1L))).thenReturn(Map.of(1L, "우유"));
 
         RawIngredientScanResponse response = rawIngredientScanService.create(USER_ID, null, image);
 
@@ -111,6 +106,31 @@ class RawIngredientScanServiceTest {
         rawIngredientScanService.create(USER_ID, 5L, image);
 
         verify(childService).getChild(USER_ID, 5L);
+    }
+
+    @Test
+    void OCR이_실패하면_이미지를_업로드하지_않는다() {
+        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "data".getBytes());
+        when(ocrClient.extractText(image))
+                .thenThrow(new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "OCR 실패"));
+
+        assertThatThrownBy(() -> rawIngredientScanService.create(USER_ID, null, image))
+                .isInstanceOf(BusinessException.class);
+        verify(imageStorage, never()).upload(any());
+    }
+
+    @Test
+    void 업로드_후_DB_저장이_실패하면_올린_이미지를_지운다() {
+        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "data".getBytes());
+        when(ocrClient.extractText(image)).thenReturn("우유");
+        when(ingredientService.ingredientIdLookup()).thenReturn(Map.of());
+        when(imageStorage.upload(image)).thenReturn("/uploads/raw.jpg");
+        when(rawIngredientScanRepository.save(any(RawIngredientScan.class)))
+                .thenThrow(new DataIntegrityViolationException("저장 실패"));
+
+        assertThatThrownBy(() -> rawIngredientScanService.create(USER_ID, null, image))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        verify(imageStorage).delete("/uploads/raw.jpg");
     }
 
     @Test
@@ -147,33 +167,46 @@ class RawIngredientScanServiceTest {
     @Test
     void 내_스캔_목록에서_매칭_미매칭_개수를_센다() {
         RawIngredientScan scan = scanOf(1L, USER_ID);
-        RawIngredientScanItem matched = RawIngredientScanItem.builder()
-                .rawIngredientScan(scan)
-                .rawText("우유")
-                .ingredientId(1L)
-                .displayOrder(0)
-                .build();
-        RawIngredientScanItem unmatched = RawIngredientScanItem.builder()
-                .rawIngredientScan(scan)
-                .rawText("XX농축액")
-                .ingredientId(null)
-                .displayOrder(1)
-                .build();
-        when(rawIngredientScanRepository.findAllByUserId(USER_ID)).thenReturn(List.of(scan));
-        when(rawIngredientScanItemRepository.findAllByRawIngredientScan(scan)).thenReturn(List.of(matched, unmatched));
+        RawIngredientScan emptyScan = scanOf(2L, USER_ID);
+        when(rawIngredientScanRepository.findAllByUserId(USER_ID)).thenReturn(List.of(scan, emptyScan));
+        when(rawIngredientScanItemRepository.countByScans(List.of(scan, emptyScan)))
+                .thenReturn(List.of(countOf(1L, 2, 1)));
 
         var summaries = rawIngredientScanService.getMyScans(USER_ID);
 
-        assertThat(summaries).hasSize(1);
+        assertThat(summaries).hasSize(2);
         assertThat(summaries.get(0).matchedCount()).isEqualTo(1);
         assertThat(summaries.get(0).unmatchedCount()).isEqualTo(1);
+        // 분리된 항목이 없는 스캔은 집계 결과에 행이 없어도 0건으로 나와야 한다.
+        assertThat(summaries.get(1).matchedCount()).isZero();
+        assertThat(summaries.get(1).unmatchedCount()).isZero();
     }
 
-    private Ingredient ingredientOf(Long id, String name) {
-        Ingredient ingredient =
-                Ingredient.builder().name(name).type(IngredientType.ALLERGEN).build();
-        ReflectionTestUtils.setField(ingredient, "id", id);
-        return ingredient;
+    @Test
+    void 스캔이_없으면_집계_쿼리를_날리지_않는다() {
+        when(rawIngredientScanRepository.findAllByUserId(USER_ID)).thenReturn(List.of());
+
+        assertThat(rawIngredientScanService.getMyScans(USER_ID)).isEmpty();
+        verify(rawIngredientScanItemRepository, never()).countByScans(any());
+    }
+
+    private ScanItemCount countOf(Long scanId, long total, long matched) {
+        return new ScanItemCount() {
+            @Override
+            public Long getScanId() {
+                return scanId;
+            }
+
+            @Override
+            public long getTotalCount() {
+                return total;
+            }
+
+            @Override
+            public long getMatchedCount() {
+                return matched;
+            }
+        };
     }
 
     private RawIngredientScan scanOf(Long id, Long userId) {
