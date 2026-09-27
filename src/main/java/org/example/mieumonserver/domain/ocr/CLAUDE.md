@@ -13,7 +13,7 @@
 사진 업로드(ImageStorage — 지금은 LocalFileImageStorage) → OCR(OcrClient) → ocr_raw_text 저장
   → 원재료 문자열 분리(IngredientTextParser)
   → RAW_INGREDIENT_SCAN_ITEMS 생성 (건별로 ingredient 매칭 시도)
-  → (미구현) domain/analysis 로 넘겨 분석
+  → domain/analysis 에서 분석 (GET /api/analysis/scans/{scanId}?childId=, AnalysisService.analyzeScan)
 ```
 
 ## 결정된 사항

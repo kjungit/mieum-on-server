@@ -6,7 +6,7 @@
 
 - **CHILDREN**: `id`, `user_id`(FK), `name`, `birth_date`, `gender`(nullable, `MALE`/`FEMALE`, 선택 입력), `created_at`, `updated_at`
 - **CHILD_ALLERGIES**: `id`, `child_id`(FK), `ingredient_id`(FK, `domain/ingredient` 소유), `status`(HAS/NONE/UNKNOWN), `updated_at`
-- **CHILD_CAUTION_INGREDIENTS**: `id`, `child_id`(FK), `ingredient_id`(FK), `created_at` — 등록/조회/삭제 API 구현됨(`ChildController`)
+- **CHILD_CAUTION_INGREDIENTS**: `id`, `child_id`(FK), `ingredient_id`(FK), `created_at` — 등록/조회/삭제 API 구현됨(`ChildController`). 분석에 반영된다 — 제품/스캔에 들어 있으면 `parentCautionFindings` + 종합등급 최소 YELLOW(`domain/analysis/CLAUDE.md`)
 
 ## 결정된 사항
 
