@@ -2,9 +2,7 @@ package org.example.mieumonserver.domain.product.service;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
-import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.product.dto.request.ProductCreateRequest;
 import org.example.mieumonserver.domain.product.dto.request.ProductUpdateRequest;
 import org.example.mieumonserver.domain.product.dto.response.NutritionResponse;
@@ -32,19 +30,19 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final ProductIngredientRepository productIngredientRepository;
     private final NutritionRepository nutritionRepository;
-    private final IngredientRepository ingredientRepository;
+    private final IngredientService ingredientService;
     private final FoodQrImportService foodQrImportService;
 
     public ProductService(
             ProductRepository productRepository,
             ProductIngredientRepository productIngredientRepository,
             NutritionRepository nutritionRepository,
-            IngredientRepository ingredientRepository,
+            IngredientService ingredientService,
             FoodQrImportService foodQrImportService) {
         this.productRepository = productRepository;
         this.productIngredientRepository = productIngredientRepository;
         this.nutritionRepository = nutritionRepository;
-        this.ingredientRepository = ingredientRepository;
+        this.ingredientService = ingredientService;
         this.foodQrImportService = foodQrImportService;
     }
 
@@ -115,8 +113,7 @@ public class ProductService {
         List<ProductIngredient> productIngredients = productIngredientRepository.findAllByProduct(product);
         List<Long> ingredientIds =
                 productIngredients.stream().map(ProductIngredient::getIngredientId).toList();
-        Map<Long, String> ingredientNames = ingredientRepository.findAllById(ingredientIds).stream()
-                .collect(Collectors.toMap(Ingredient::getId, Ingredient::getName));
+        Map<Long, String> ingredientNames = ingredientService.getNamesByIds(ingredientIds);
         List<ProductIngredientResponse> ingredients = productIngredients.stream()
                 .map(pi -> new ProductIngredientResponse(
                         pi.getId(),

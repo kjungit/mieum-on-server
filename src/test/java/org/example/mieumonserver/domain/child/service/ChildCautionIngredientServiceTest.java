@@ -14,7 +14,9 @@ import org.example.mieumonserver.domain.child.entity.ChildCautionIngredient;
 import org.example.mieumonserver.domain.child.repository.ChildCautionIngredientRepository;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
+import org.example.mieumonserver.domain.ingredient.repository.IngredientAliasRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,12 +38,15 @@ class ChildCautionIngredientServiceTest {
     @Mock
     private IngredientRepository ingredientRepository;
 
+    @Mock
+    private IngredientAliasRepository ingredientAliasRepository;
+
     private ChildCautionIngredientService childCautionIngredientService;
 
     @BeforeEach
     void setUp() {
         childCautionIngredientService =
-                new ChildCautionIngredientService(childService, childCautionIngredientRepository, ingredientRepository);
+                new ChildCautionIngredientService(childService, childCautionIngredientRepository, new IngredientService(ingredientRepository, ingredientAliasRepository));
     }
 
     @Test

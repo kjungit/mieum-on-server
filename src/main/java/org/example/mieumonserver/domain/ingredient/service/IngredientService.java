@@ -1,8 +1,10 @@
 package org.example.mieumonserver.domain.ingredient.service;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.example.mieumonserver.domain.ingredient.dto.request.IngredientCreateRequest;
 import org.example.mieumonserver.domain.ingredient.dto.request.IngredientUpdateRequest;
 import org.example.mieumonserver.domain.ingredient.dto.response.IngredientAliasResponse;
@@ -83,6 +85,23 @@ public class IngredientService {
                 .findAll()
                 .forEach(alias -> lookup.put(alias.getAliasName().trim(), alias.getIngredient().getId()));
         return lookup;
+    }
+
+    /**
+     * 다른 도메인(child/product/ocr)이 성분 존재 확인·이름 조회를 위해 {@code IngredientRepository}를
+     * 직접 주입하던 것을 대신한다 — 성분 마스터 조회는 소유 도메인인 여기를 거친다.
+     */
+    public IngredientSummaryResponse getSummary(Long ingredientId) {
+        return IngredientSummaryResponse.from(getIngredient(ingredientId));
+    }
+
+    /** 조회된 성분만 담긴다 — 없는 ID는 맵에서 빠지므로 호출자는 {@code get()}이 null일 수 있음을 전제한다. */
+    public Map<Long, String> getNamesByIds(Collection<Long> ingredientIds) {
+        if (ingredientIds.isEmpty()) {
+            return Map.of();
+        }
+        return ingredientRepository.findAllById(ingredientIds).stream()
+                .collect(Collectors.toMap(Ingredient::getId, Ingredient::getName));
     }
 
     Ingredient getIngredient(Long ingredientId) {

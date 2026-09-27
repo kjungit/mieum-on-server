@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Optional;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
+import org.example.mieumonserver.domain.ingredient.repository.IngredientAliasRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.product.dto.request.ProductIngredientAddRequest;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
 import org.example.mieumonserver.domain.product.entity.Product;
@@ -37,12 +39,15 @@ class ProductIngredientServiceTest {
     @Mock
     private IngredientRepository ingredientRepository;
 
+    @Mock
+    private IngredientAliasRepository ingredientAliasRepository;
+
     private ProductIngredientService productIngredientService;
 
     @BeforeEach
     void setUp() {
         productIngredientService =
-                new ProductIngredientService(productService, productIngredientRepository, ingredientRepository);
+                new ProductIngredientService(productService, productIngredientRepository, new IngredientService(ingredientRepository, ingredientAliasRepository));
     }
 
     @Test

@@ -9,7 +9,9 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Optional;
+import org.example.mieumonserver.domain.ingredient.repository.IngredientAliasRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.product.dto.request.ProductCreateRequest;
 import org.example.mieumonserver.domain.product.dto.request.ProductUpdateRequest;
 import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
@@ -45,6 +47,9 @@ class ProductServiceTest {
     private IngredientRepository ingredientRepository;
 
     @Mock
+    private IngredientAliasRepository ingredientAliasRepository;
+
+    @Mock
     private FoodQrImportService foodQrImportService;
 
     private ProductService productService;
@@ -55,7 +60,7 @@ class ProductServiceTest {
                 productRepository,
                 productIngredientRepository,
                 nutritionRepository,
-                ingredientRepository,
+                new IngredientService(ingredientRepository, ingredientAliasRepository),
                 foodQrImportService);
     }
 
