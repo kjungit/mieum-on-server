@@ -47,4 +47,14 @@ class ProductRepositoryTest {
         assertThat(productRepository.search(null, "SNACK")).hasSize(1);
         assertThat(productRepository.search(null, "Snack")).hasSize(1);
     }
+
+    @Test
+    void 이름_제조사_중복_확인에서_자기_자신은_제외한다() {
+        Product saved = productRepository.save(productOf("쌀과자", "과자"));
+
+        assertThat(productRepository.existsByNameAndManufacturer("쌀과자", "제조사")).isTrue();
+        assertThat(productRepository.existsByNameAndManufacturerAndIdNot("쌀과자", "제조사", saved.getId()))
+                .isFalse();
+        assertThat(productRepository.existsByNameAndManufacturer("쌀과자", "다른제조사")).isFalse();
+    }
 }

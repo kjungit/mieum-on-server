@@ -26,7 +26,13 @@
 | GET | `/api/auth/oauth/{provider}/authorize-url` | 불필요 | provider 인가 URL + CSRF state 발급 |
 | GET | `/api/auth/oauth/{provider}/callback` | 불필요 | state 검증 → 계정 연결/생성 → 일회용 교환코드를 담아 앱 딥링크로 리다이렉트 |
 | POST | `/api/auth/oauth/exchange` | 불필요 | 교환코드로 JWT 발급(`AuthService.issueTokens` 재사용 — refresh 토큰 저장 포함) |
+| GET | `/api/users/me` | 필요 | 내 정보(`hasPassword`, 연동된 소셜 provider 포함). 비밀번호 해시는 내려주지 않는다 |
+| PATCH | `/api/users/me` | 필요 | 닉네임 변경 |
+| PATCH | `/api/users/me/password` | 필요 | 현재 비밀번호 확인 후 변경. 해당 사용자의 refresh 토큰을 전부 폐기하고 **이 기기에는 새 토큰을 발급**해 돌려준다. 소셜 전용 계정은 `PASSWORD_NOT_SET`(400) |
 | DELETE | `/api/users/me` | 필요 | 소프트 삭제 + 해당 사용자의 refresh 토큰 전부 폐기 |
+
+- `/api/users/me*`는 탈퇴한 계정이면 `WITHDRAWN_USER`(403)다 — 탈퇴해도 이미 나간 access 토큰은 만료까지 유효하기 때문이다.
+- **현재 비밀번호 불일치는 401이 아니라 400(`INVALID_CURRENT_PASSWORD`, U007)이다.** 웹 클라이언트(`mieum-on-web/src/lib/api.ts`)는 401을 세션 만료로 보고 강제 로그아웃시킨다. 인증된 사용자의 입력 오류에 401을 쓰지 않는다.
 
 access 토큰에는 역할이 담긴다. 인가 판단에 요청마다 DB를 조회하지 않기 위해서이며, **역할을 바꿔도 access 토큰이 만료돼야 반영된다.**
 

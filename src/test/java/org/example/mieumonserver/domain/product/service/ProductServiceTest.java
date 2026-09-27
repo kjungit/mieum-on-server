@@ -81,9 +81,11 @@ class ProductServiceTest {
         assertThat(response.name()).isEqualTo("아기 과자");
     }
 
+    /** 바코드가 없으면 바코드 중복은 볼 게 없고, 대신 (name, manufacturer)로 식별한다(기획서 v1 §11.1 이슈#7). */
     @Test
-    void 바코드가_없으면_중복_검사를_하지_않는다() {
+    void 바코드가_없으면_바코드_중복_검사_없이_이름_제조사로_확인하고_등록한다() {
         ProductCreateRequest request = new ProductCreateRequest(null, "소분제품", "제조사", null, null, null, null);
+        when(productRepository.existsByNameAndManufacturer("소분제품", "제조사")).thenReturn(false);
         when(productRepository.save(any(Product.class))).thenAnswer(invocation -> {
             Product saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 1L);
@@ -93,6 +95,44 @@ class ProductServiceTest {
         ProductSummaryResponse response = productService.create(request);
 
         assertThat(response.barcode()).isNull();
+        verify(productRepository, never()).existsByBarcode(any());
+    }
+
+    @Test
+    void 바코드_없이_같은_이름_제조사의_제품이_있으면_생성에_실패한다() {
+        ProductCreateRequest request = new ProductCreateRequest(null, "소분제품", "제조사", null, null, null, null);
+        when(productRepository.existsByNameAndManufacturer("소분제품", "제조사")).thenReturn(true);
+
+        assertThatThrownBy(() -> productService.create(request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.DUPLICATE_RESOURCE);
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    void 바코드가_있으면_이름_제조사가_같아도_등록한다() {
+        ProductCreateRequest request =
+                new ProductCreateRequest("8801234567890", "소분제품", "제조사", null, null, null, null);
+        when(productRepository.existsByBarcode("8801234567890")).thenReturn(false);
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        productService.create(request);
+
+        verify(productRepository, never()).existsByNameAndManufacturer(any(), any());
+    }
+
+    @Test
+    void 바코드_없는_제품을_다른_제품과_같은_이름_제조사로_수정할_수_없다() {
+        Product product = productOf(1L, "아기 과자", null);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productRepository.existsByNameAndManufacturerAndIdNot("다른 과자", "제조사", 1L)).thenReturn(true);
+        ProductUpdateRequest request = new ProductUpdateRequest(null, "다른 과자", "제조사", null, null, null, null);
+
+        assertThatThrownBy(() -> productService.update(1L, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.DUPLICATE_RESOURCE);
     }
 
     @Test

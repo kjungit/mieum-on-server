@@ -28,6 +28,14 @@ import org.springframework.util.StringUtils;
 @Transactional(readOnly = true)
 public class ProductService {
 
+    /**
+     * 바코드 없는 제품은 (name, manufacturer)로 식별한다(기획서 v1 §11.1 이슈#7). DB 유니크 제약은 걸지
+     * 않고 애플리케이션에서만 확인한다 — 같은 제조사의 다른 맛·용량이 실제로 같은 이름을 쓸 수 있어
+     * 하드 제약은 오탐 위험이 있고, 기존 데이터에 이미 중복이 있으면 마이그레이션이 실패한다. 바코드가
+     * 있는 제품은 바코드로 식별하므로 이 확인을 하지 않는다.
+     */
+    private static final String DUPLICATE_NAME_MANUFACTURER_MESSAGE = "바코드 없이 같은 이름·제조사로 등록된 제품이 이미 있습니다.";
+
     private final ProductRepository productRepository;
     private final ProductIngredientRepository productIngredientRepository;
     private final NutritionRepository nutritionRepository;
@@ -51,6 +59,9 @@ public class ProductService {
     public ProductSummaryResponse create(ProductCreateRequest request) {
         if (request.barcode() != null && productRepository.existsByBarcode(request.barcode())) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "이미 등록된 바코드입니다.");
+        }
+        if (request.barcode() == null && productRepository.existsByNameAndManufacturer(request.name(), request.manufacturer())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, DUPLICATE_NAME_MANUFACTURER_MESSAGE);
         }
         Product product = Product.builder()
                 .barcode(request.barcode())
@@ -142,6 +153,10 @@ public class ProductService {
                 && !request.barcode().equals(product.getBarcode())
                 && productRepository.existsByBarcode(request.barcode())) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "이미 등록된 바코드입니다.");
+        }
+        if (request.barcode() == null
+                && productRepository.existsByNameAndManufacturerAndIdNot(request.name(), request.manufacturer(), productId)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, DUPLICATE_NAME_MANUFACTURER_MESSAGE);
         }
         product.update(
                 request.barcode(),

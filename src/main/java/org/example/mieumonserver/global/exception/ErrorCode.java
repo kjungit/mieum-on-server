@@ -21,7 +21,10 @@ public enum ErrorCode {
     WITHDRAWN_USER(HttpStatus.FORBIDDEN, "U003", "탈퇴한 계정입니다."),
     INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "U004", "유효하지 않은 토큰입니다."),
     EXPIRED_TOKEN(HttpStatus.UNAUTHORIZED, "U005", "만료된 토큰입니다."),
-    ACCESS_DENIED(HttpStatus.FORBIDDEN, "U006", "접근 권한이 없습니다.");
+    ACCESS_DENIED(HttpStatus.FORBIDDEN, "U006", "접근 권한이 없습니다."),
+    // 401이 아니라 400이다 — 클라이언트는 401을 "세션 만료"로 보고 강제 로그아웃시킨다.
+    INVALID_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "U007", "현재 비밀번호가 올바르지 않습니다."),
+    PASSWORD_NOT_SET(HttpStatus.BAD_REQUEST, "U008", "비밀번호가 없는 소셜 로그인 계정입니다.");
 
     private final HttpStatus status;
     private final String code;

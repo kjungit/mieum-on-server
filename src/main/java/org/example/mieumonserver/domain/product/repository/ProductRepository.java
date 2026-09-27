@@ -12,6 +12,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     boolean existsByBarcode(String barcode);
 
+    boolean existsByNameAndManufacturer(String name, String manufacturer);
+
+    boolean existsByNameAndManufacturerAndIdNot(String name, String manufacturer, Long id);
+
     Optional<Product> findByBarcode(String barcode);
 
     List<Product> findByCategoryAndIdNot(String category, Long id, Pageable pageable);
