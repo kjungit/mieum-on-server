@@ -10,9 +10,10 @@
 ## 처리 흐름
 
 ```text
-사진(S3 업로드) → OCR → ocr_raw_text 저장 → 원재료 문자열 분리
+사진 업로드(ImageStorage — 지금은 LocalFileImageStorage) → OCR(OcrClient) → ocr_raw_text 저장
+  → 원재료 문자열 분리(IngredientTextParser)
   → RAW_INGREDIENT_SCAN_ITEMS 생성 (건별로 ingredient 매칭 시도)
-  → domain/analysis 로 넘겨 분석
+  → (미구현) domain/analysis 로 넘겨 분석
 ```
 
 ## 결정된 사항
@@ -21,6 +22,7 @@
 
 ## 컨벤션
 
-- 이미지 자체는 DB에 저장하지 않는다. S3 등 오브젝트 스토리지에 올리고 `image_url`만 저장한다.
+- 이미지 자체는 DB에 저장하지 않는다. `global/storage/ImageStorage`(운영은 S3 등으로 교체 예정)에 올리고 `image_url`만 저장한다.
+- 아이를 삭제하면 그 아이의 스캔도 함께 삭제된다(`domain/child`의 `ChildService.delete`).
 - `ocr_raw_text`는 파싱 이후에도 원문 그대로 보존한다 — 파싱/매칭 로직 개선 시 재분석에 쓴다.
 - 매칭 로직은 `domain/ingredient`의 `INGREDIENT_ALIASES`를 조회해서 수행한다. 이 도메인 안에 성분 마스터 데이터를 복제해서 두지 않는다.

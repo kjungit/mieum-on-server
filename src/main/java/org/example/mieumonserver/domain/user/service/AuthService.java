@@ -108,9 +108,9 @@ public class AuthService {
 
     /**
      * 패키지 안(OAuthLoginService)에서도 같은 토큰 발급 계약(refresh 토큰 저장 포함)을 쓰도록
-     * 공유한다. 클래스 레벨은 readOnly라 다른 빈(OAuthLoginService)이 프록시를 거쳐 이
-     * 메서드를 직접 호출하면 readOnly 트랜잭션에 편승해 save()가 조용히 무시될 수 있다 —
-     * 명시적으로 쓰기 트랜잭션임을 못박는다.
+     * 공유한다. 이 {@code @Transactional}은 호출자에게 트랜잭션이 없을 때만 쓰기 트랜잭션을 연다 —
+     * 호출자가 이미 readOnly 트랜잭션 안이면 기본 전파(REQUIRED)로 거기에 합류해 INSERT가
+     * 거부되므로, 다른 빈에서 부를 때는 호출하는 쪽 메서드가 쓰기 트랜잭션을 열어야 한다.
      */
     @Transactional
     TokenResponse issueTokens(User user) {

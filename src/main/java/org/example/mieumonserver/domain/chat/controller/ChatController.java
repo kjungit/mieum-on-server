@@ -33,8 +33,8 @@ public class ChatController {
     }
 
     /**
-     * 지식 코퍼스(성분/규칙/근거) 전체 재색인. 역할(Role) 기반 인가가 아직 없어 로그인한 누구나
-     * 호출할 수 있다 — 이 프로젝트에 이미 문서화된 갭이며 운영 전 반드시 해결해야 한다.
+     * 지식 코퍼스(성분/규칙/근거) 전체 재색인. 외부 임베딩 호출 비용이 들어 ADMIN만 호출할 수 있다
+     * ({@code global/security/SecurityConfig}).
      */
     @PostMapping("/reindex")
     public ResponseEntity<ApiResponse<ChatReindexResponse>> reindex() {

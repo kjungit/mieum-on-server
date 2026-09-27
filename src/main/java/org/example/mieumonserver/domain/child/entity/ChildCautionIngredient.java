@@ -17,7 +17,7 @@ import lombok.NoArgsConstructor;
 import org.example.mieumonserver.global.common.BaseCreatedAtEntity;
 
 /**
- * 부모가 직접 지정하는 주의 성분. P1~P2 — MVP 구현 우선순위 낮음 (기능정의서 v2 4.3).
+ * 부모가 직접 지정하는 주의 성분 (기능정의서 v2 4.3).
  */
 @Entity
 @Table(

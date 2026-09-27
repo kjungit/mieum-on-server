@@ -9,10 +9,7 @@
 ```
 
 - **AI에게 판정을 맡기지 않는다.** 알레르기/연령/영양/주의성분 판정은 전부 `INGREDIENT_RULES` 기반 규칙 평가로 결정한다. AI(외부 LLM 호출)는 이미 결정된 구조화된 결과를 사람이 이해하기 쉬운 문장으로 바꾸는 역할만 한다.
-- 구조화된 분석 결과는 최소한 아래와 같은 형태의 flag 조합으로 만든다 (예시, 최종 필드는 구현 시 확정):
-  ```json
-  { "ageWarning": true, "allergyWarning": true, "highSodium": false, "sugarIncluded": true }
-  ```
+- 구조화된 분석 결과는 `dto/response/AnalysisResponse`다: `overallGrade`(GREEN/YELLOW/RED), `needsReview`(알레르기 UNKNOWN 존재), `age`(제조사 권장연령 경고 + 성분별 AGE 규칙 finding), `allergyWarnings`/`allergyNeedsReview`, `cautionFindings`(SODIUM/SUGAR/CAFFEINE/ADDITIVE 규칙), `nutritionFindings`(영양 임계치), `nutrition`, `disclaimer`. AI 캐시 키(`AnalysisHasher`)도 이 결과로 만든다.
 
 ## 테이블
 

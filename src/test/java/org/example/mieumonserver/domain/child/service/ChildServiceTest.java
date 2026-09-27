@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import org.example.mieumonserver.domain.activity.repository.IntakeRecordRepository;
+import org.example.mieumonserver.domain.chat.repository.ChatAnswerCacheRepository;
 import org.example.mieumonserver.domain.child.dto.request.ChildRegisterRequest;
 import org.example.mieumonserver.domain.child.dto.request.ChildUpdateRequest;
 import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
@@ -17,8 +19,11 @@ import org.example.mieumonserver.domain.child.entity.Gender;
 import org.example.mieumonserver.domain.child.repository.ChildAllergyRepository;
 import org.example.mieumonserver.domain.child.repository.ChildCautionIngredientRepository;
 import org.example.mieumonserver.domain.child.repository.ChildRepository;
+import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanItemRepository;
+import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanRepository;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
+import org.example.mieumonserver.global.storage.ImageStorage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,11 +44,34 @@ class ChildServiceTest {
     @Mock
     private ChildCautionIngredientRepository childCautionIngredientRepository;
 
+    @Mock
+    private RawIngredientScanRepository rawIngredientScanRepository;
+
+    @Mock
+    private RawIngredientScanItemRepository rawIngredientScanItemRepository;
+
+    @Mock
+    private IntakeRecordRepository intakeRecordRepository;
+
+    @Mock
+    private ChatAnswerCacheRepository chatAnswerCacheRepository;
+
+    @Mock
+    private ImageStorage imageStorage;
+
     private ChildService childService;
 
     @BeforeEach
     void setUp() {
-        childService = new ChildService(childRepository, childAllergyRepository, childCautionIngredientRepository);
+        childService = new ChildService(
+                childRepository,
+                childAllergyRepository,
+                childCautionIngredientRepository,
+                rawIngredientScanRepository,
+                rawIngredientScanItemRepository,
+                intakeRecordRepository,
+                chatAnswerCacheRepository,
+                imageStorage);
     }
 
     @Test
@@ -100,13 +128,20 @@ class ChildServiceTest {
     }
 
     @Test
-    void 아이를_삭제하면_알레르기와_주의성분을_먼저_지운다() {
+    void 아이를_삭제하면_아이를_참조하는_행을_먼저_지운다() {
         Child child = childOf(1L, 10L);
         when(childRepository.findById(1L)).thenReturn(Optional.of(child));
 
         childService.delete(10L, 1L);
 
-        InOrder order = inOrder(childAllergyRepository, childCautionIngredientRepository, childRepository);
+        InOrder order = inOrder(
+                intakeRecordRepository,
+                chatAnswerCacheRepository,
+                childAllergyRepository,
+                childCautionIngredientRepository,
+                childRepository);
+        order.verify(intakeRecordRepository).deleteAllByChildId(1L);
+        order.verify(chatAnswerCacheRepository).deleteAllByChildId(1L);
         order.verify(childAllergyRepository).deleteAllByChild(child);
         order.verify(childCautionIngredientRepository).deleteAllByChild(child);
         order.verify(childRepository).delete(child);

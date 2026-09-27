@@ -9,4 +9,8 @@ public interface RawIngredientScanRepository extends JpaRepository<RawIngredient
     List<RawIngredientScan> findAllByUserId(Long userId);
 
     void deleteAllByUserId(Long userId);
+
+    List<RawIngredientScan> findAllByChildId(Long childId);
+
+    void deleteAllByChildId(Long childId);
 }

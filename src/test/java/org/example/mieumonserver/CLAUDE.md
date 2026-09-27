@@ -17,6 +17,7 @@
 
 ```text
 src/test/java/org/example/mieumonserver/
+├── batch/
 ├── domain/
 │   ├── user/
 │   ├── child/
@@ -24,7 +25,8 @@ src/test/java/org/example/mieumonserver/
 │   ├── ingredient/
 │   ├── ocr/
 │   ├── analysis/
-│   └── activity/
+│   ├── activity/
+│   └── chat/
 └── global/
 ```
 
@@ -33,6 +35,10 @@ src/test/java/org/example/mieumonserver/
 - **Service 단위 테스트**: Repository, 외부 API(식약처, OCR, AI) 등 외부 의존성은 Mockito 등으로 목킹한다.
 - **Repository/통합 테스트**: 실제 쿼리 동작(특히 N:M 조인, 유니크 제약, `barcode` nullable + `(name, manufacturer)` 유니크 같은 케이스)은 `@DataJpaTest` 등으로 실제 DB(H2 또는 테스트용 PostgreSQL)에 대해 검증한다.
 - **분석 엔진(`domain/analysis`) 테스트**는 경계값을 반드시 포함한다: 나트륨/당류 임계치 근처, 알레르기 `UNKNOWN` 상태가 포함된 경우, OCR 매칭 실패(`UNMATCHED`) 원재료가 섞인 경우.
+
+## 트랜잭션 경계를 검증하는 테스트
+
+통합 테스트 대부분은 클래스 레벨 `@Transactional`(테스트 후 롤백)이다. 이러면 테스트가 연 쓰기 트랜잭션에 서비스가 합류해서 **서비스의 readOnly 경계, `afterCommit` 콜백, REQUIRES_NEW 분리 같은 트랜잭션 동작이 가려진다.** 이런 동작을 검증할 때는 클래스 레벨 `@Transactional` 없이 작성하고 `@AfterEach`에서 `TransactionTemplate`으로 직접 정리한다(`OAuthLoginServiceTransactionTest`, `ChildDeletionTest`). readOnly 트랜잭션 안의 INSERT는 H2가 막지 않고 PostgreSQL만 거부하므로, CI(PostgreSQL)에서 확인된다.
 
 ## 지키지 않을 것
 
