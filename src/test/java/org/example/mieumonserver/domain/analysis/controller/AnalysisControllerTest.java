@@ -5,6 +5,10 @@ import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import com.jayway.jsonpath.JsonPath;
 import java.util.List;
+import org.example.mieumonserver.domain.ocr.entity.RawIngredientScan;
+import org.example.mieumonserver.domain.ocr.entity.RawIngredientScanItem;
+import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanItemRepository;
+import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanRepository;
 import org.example.mieumonserver.domain.user.entity.User;
 import org.example.mieumonserver.domain.user.entity.UserRole;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
@@ -35,6 +39,14 @@ class AnalysisControllerTest {
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
 
+    @Autowired
+    private RawIngredientScanRepository rawIngredientScanRepository;
+
+    @Autowired
+    private RawIngredientScanItemRepository rawIngredientScanItemRepository;
+
+    private Long userId;
+
     private MockMvcTester mvcTester;
     private String accessToken;
     private String adminToken;
@@ -44,6 +56,7 @@ class AnalysisControllerTest {
         mvcTester = create(mockMvc);
         User user = userRepository.save(
                 User.builder().email("analysis-tester@mieumon.com").password("x").nickname("테스터").build());
+        userId = user.getId();
         accessToken = jwtTokenProvider.generateAccessToken(user.getId(), "USER");
         // 성분·제품 같은 운영 데이터 쓰기는 ADMIN 전용이라, 픽스처 생성에만 별도 토큰을 쓴다.
         User admin = userRepository.save(User.builder()
@@ -97,6 +110,68 @@ class AnalysisControllerTest {
                 .bodyJson()
                 .extractingPath("$.data.overallGrade")
                 .isEqualTo("RED");
+    }
+
+    @Test
+    void 분석_근거에_요약_문구가_함께_내려온다() throws Exception {
+        Long childId = createChild();
+        Long ingredientId = createIngredient("우유");
+        createEvidence(createAllergyRule(ingredientId));
+        Long productId = createProduct();
+        linkProductIngredient(productId, ingredientId);
+        registerAllergy(childId, ingredientId, "HAS");
+
+        mvcTester
+                .get()
+                .uri("/api/analysis?childId={childId}&productId={productId}", childId, productId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(200)
+                .bodyJson()
+                .extractingPath("$.data.allergyWarnings[0].evidences[0].description")
+                .isEqualTo("우유는 표시 대상 알레르기 유발물질이다");
+    }
+
+    @Test
+    void 토큰_없이_스캔_분석을_요청하면_401이다() {
+        mvcTester.get().uri("/api/analysis/scans/1?childId=1").exchange().assertThat().hasStatus(401);
+    }
+
+    @Test
+    void 스캔을_아이_기준으로_분석하고_매칭_실패_원재료를_함께_돌려준다() throws Exception {
+        Long childId = createChild();
+        Long ingredientId = createIngredient("우유");
+        registerAllergy(childId, ingredientId, "HAS");
+        Long scanId = createScan(userId, ingredientId, "우유", "XX농축액");
+
+        MvcTestResult result = mvcTester
+                .get()
+                .uri("/api/analysis/scans/{scanId}?childId={childId}", scanId, childId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange();
+
+        result.assertThat().hasStatus(200);
+        result.assertThat().bodyJson().extractingPath("$.data.overallGrade").isEqualTo("RED");
+        result.assertThat().bodyJson().extractingPath("$.data.needsReview").isEqualTo(true);
+        result.assertThat().bodyJson().extractingPath("$.data.allergyWarnings[0].ingredientName").isEqualTo("우유");
+        result.assertThat().bodyJson().extractingPath("$.data.unmatchedTexts[0]").isEqualTo("XX농축액");
+    }
+
+    @Test
+    void 다른_사용자의_스캔을_분석하면_404다() throws Exception {
+        Long childId = createChild();
+        User otherUser = userRepository.save(
+                User.builder().email("scan-owner@mieumon.com").password("x").nickname("타인").build());
+        Long othersScanId = createScan(otherUser.getId(), null, null, "정제수");
+
+        mvcTester
+                .get()
+                .uri("/api/analysis/scans/{scanId}?childId={childId}", othersScanId, childId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(404);
     }
 
     @Test
@@ -253,7 +328,7 @@ class AnalysisControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                         """
-                        {"title":"식품 알레르기 유발물질 표시 기준","sourceOrg":"식품의약품안전처"}
+                        {"title":"식품 알레르기 유발물질 표시 기준","sourceOrg":"식품의약품안전처","description":"우유는 표시 대상 알레르기 유발물질이다"}
                         """)
                 .exchange()
                 .assertThat()
@@ -316,6 +391,34 @@ class AnalysisControllerTest {
                 .exchange()
                 .assertThat()
                 .hasStatus(200);
+    }
+
+    /**
+     * 스캔은 OCR 업로드 API 대신 저장소로 직접 만든다 — 업로드 API는 트랜잭션 없이 돌아 이 클래스의
+     * 테스트 트랜잭션 안에서 만든(커밋 안 된) 성분을 볼 수 없다. matchedText가 null이면 매칭 항목 없이
+     * unmatchedText만 넣는다.
+     */
+    private Long createScan(Long ownerId, Long matchedIngredientId, String matchedText, String unmatchedText) {
+        RawIngredientScan scan = rawIngredientScanRepository.save(RawIngredientScan.builder()
+                .userId(ownerId)
+                .imageUrl("/uploads/scan.jpg")
+                .ocrRawText("원문")
+                .build());
+        int order = 0;
+        if (matchedText != null) {
+            rawIngredientScanItemRepository.save(RawIngredientScanItem.builder()
+                    .rawIngredientScan(scan)
+                    .rawText(matchedText)
+                    .ingredientId(matchedIngredientId)
+                    .displayOrder(order++)
+                    .build());
+        }
+        rawIngredientScanItemRepository.save(RawIngredientScanItem.builder()
+                .rawIngredientScan(scan)
+                .rawText(unmatchedText)
+                .displayOrder(order)
+                .build());
+        return scan.getId();
     }
 
     private Long readLong(MvcTestResult result, String path) throws Exception {

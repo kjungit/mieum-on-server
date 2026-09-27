@@ -7,7 +7,6 @@ import org.example.mieumonserver.domain.analysis.dto.response.AgeAnalysisRespons
 import org.example.mieumonserver.domain.analysis.dto.response.AiExplanationResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.AllergyFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
-import org.example.mieumonserver.domain.analysis.dto.response.CautionFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.NutritionFindingResponse;
 import org.example.mieumonserver.domain.analysis.entity.AiExplanation;
 import org.example.mieumonserver.domain.analysis.repository.AiExplanationRepository;
@@ -90,10 +89,19 @@ public class AiExplanationService {
                 analysis.allergyWarnings().stream().map(AllergyFindingResponse::ingredientName).toList(),
                 analysis.allergyNeedsReview().stream().map(AllergyFindingResponse::ingredientName).toList(),
                 buildAgeWarnings(analysis.age()),
-                analysis.cautionFindings().stream().map(CautionFindingResponse::ingredientName).toList(),
+                cautionWarnings(analysis),
                 analysis.nutritionFindings().stream()
                         .map(NutritionFindingResponse::description)
                         .toList());
+    }
+
+    /** 보호자 지정 주의 성분은 규칙 기반 주의 성분과 구분되도록 표시를 붙여 함께 넘긴다. */
+    private List<String> cautionWarnings(AnalysisResponse analysis) {
+        List<String> warnings = new ArrayList<>();
+        analysis.cautionFindings().forEach(finding -> warnings.add(finding.ingredientName()));
+        analysis.parentCautionFindings()
+                .forEach(finding -> warnings.add(finding.ingredientName() + "(보호자 지정 주의 성분)"));
+        return warnings;
     }
 
     private List<String> buildAgeWarnings(AgeAnalysisResponse age) {

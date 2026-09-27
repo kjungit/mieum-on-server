@@ -42,6 +42,13 @@ public final class AnalysisHasher {
         sb.append(";nutritionFindings=")
                 .append(sortedJoin(analysis.nutritionFindings().stream()
                         .map(AnalysisHasher::nutritionFindingKey)));
+        // 보호자 지정 주의 성분은 나중에 추가된 항목이다. 비어 있을 때 세그먼트를 붙이지 않아야 이미 저장된
+        // AI 설명·챗봇 캐시 키가 그대로 유지된다(해당 없는 분석 결과는 예전과 같은 해시).
+        if (!analysis.parentCautionFindings().isEmpty()) {
+            sb.append(";parentCautions=")
+                    .append(sortedJoin(analysis.parentCautionFindings().stream()
+                            .map(f -> String.valueOf(f.ingredientId()))));
+        }
         return sb.toString();
     }
 

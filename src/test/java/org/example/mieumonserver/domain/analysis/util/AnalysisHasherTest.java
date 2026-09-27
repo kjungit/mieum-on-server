@@ -7,7 +7,9 @@ import org.example.mieumonserver.domain.analysis.dto.response.AgeAnalysisRespons
 import org.example.mieumonserver.domain.analysis.dto.response.AllergyFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.CautionFindingResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.ParentCautionFindingResponse;
 import org.example.mieumonserver.domain.ingredient.entity.Severity;
+import org.example.mieumonserver.global.common.Sha256;
 import org.junit.jupiter.api.Test;
 
 class AnalysisHasherTest {
@@ -48,6 +50,27 @@ class AnalysisHasherTest {
         assertThat(AnalysisHasher.hash(100L, analysis1)).isNotEqualTo(AnalysisHasher.hash(100L, analysis2));
     }
 
+    /**
+     * 보호자 지정 주의 성분 항목은 나중에 추가됐다. 해당 항목이 비어 있는 분석 결과는 추가 이전과 같은
+     * 해시여야 이미 저장된 AI 설명·챗봇 캐시를 계속 쓸 수 있다 — 추가 이전의 정규화 문자열을 고정해 비교한다.
+     */
+    @Test
+    void 보호자_지정_주의_성분이_없으면_기존_캐시_키와_같은_해시다() {
+        AnalysisResponse analysis = analysisOf(List.of(2L, 1L), List.of(9L));
+        String legacyCanonical = "product=100;grade=GREEN;needsReview=true;manufacturerWarning=false"
+                + ";ageFindings=;allergyWarnings=1,2;allergyNeedsReview=9;cautionFindings=;nutritionFindings=";
+
+        assertThat(AnalysisHasher.hash(100L, analysis)).isEqualTo(Sha256.hex(legacyCanonical));
+    }
+
+    @Test
+    void 보호자_지정_주의_성분이_있으면_다른_해시다() {
+        AnalysisResponse without = analysisOf(List.of(), List.of());
+        AnalysisResponse with = withParentCautions(without, List.of(new ParentCautionFindingResponse(5L, "복숭아")));
+
+        assertThat(AnalysisHasher.hash(100L, with)).isNotEqualTo(AnalysisHasher.hash(100L, without));
+    }
+
     @Test
     void 알레르기_확인필요_여부가_다르면_다른_해시다() {
         AnalysisResponse withoutReview = analysisOf(List.of(), List.of());
@@ -75,7 +98,24 @@ class AnalysisHasherTest {
                 needsReview,
                 cautionFindings,
                 List.of(),
+                List.of(),
                 null,
                 "disclaimer");
+    }
+
+    private AnalysisResponse withParentCautions(AnalysisResponse base, List<ParentCautionFindingResponse> parentCautions) {
+        return new AnalysisResponse(
+                base.productName(),
+                base.childName(),
+                base.overallGrade(),
+                base.needsReview(),
+                base.age(),
+                base.allergyWarnings(),
+                base.allergyNeedsReview(),
+                base.cautionFindings(),
+                parentCautions,
+                base.nutritionFindings(),
+                base.nutrition(),
+                base.disclaimer());
     }
 }
