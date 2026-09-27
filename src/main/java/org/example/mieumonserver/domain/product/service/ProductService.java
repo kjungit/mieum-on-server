@@ -32,7 +32,7 @@ public class ProductService {
      * 바코드 없는 제품은 (name, manufacturer)로 식별한다(기획서 v1 §11.1 이슈#7). DB 유니크 제약은 걸지
      * 않고 애플리케이션에서만 확인한다 — 같은 제조사의 다른 맛·용량이 실제로 같은 이름을 쓸 수 있어
      * 하드 제약은 오탐 위험이 있고, 기존 데이터에 이미 중복이 있으면 마이그레이션이 실패한다. 바코드가
-     * 있는 제품은 바코드로 식별하므로 이 확인을 하지 않는다.
+     * 있는 제품은 바코드로 식별하므로 이 확인을 하지 않고, 비교 대상에도 넣지 않는다(바코드 없는 제품끼리만 본다).
      */
     private static final String DUPLICATE_NAME_MANUFACTURER_MESSAGE = "바코드 없이 같은 이름·제조사로 등록된 제품이 이미 있습니다.";
 
@@ -57,14 +57,17 @@ public class ProductService {
 
     @Transactional
     public ProductSummaryResponse create(ProductCreateRequest request) {
-        if (request.barcode() != null && productRepository.existsByBarcode(request.barcode())) {
+        // 빈 문자열 바코드를 실제 바코드로 저장하면 두 번째 "바코드 없는" 제품부터 바코드 중복으로 막힌다.
+        String barcode = blankToNull(request.barcode());
+        if (barcode != null && productRepository.existsByBarcode(barcode)) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "이미 등록된 바코드입니다.");
         }
-        if (request.barcode() == null && productRepository.existsByNameAndManufacturer(request.name(), request.manufacturer())) {
+        if (barcode == null
+                && productRepository.existsByNameAndManufacturerAndBarcodeIsNull(request.name(), request.manufacturer())) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, DUPLICATE_NAME_MANUFACTURER_MESSAGE);
         }
         Product product = Product.builder()
-                .barcode(request.barcode())
+                .barcode(barcode)
                 .name(request.name())
                 .manufacturer(request.manufacturer())
                 .brand(request.brand())
@@ -149,17 +152,25 @@ public class ProductService {
     @Transactional
     public ProductSummaryResponse update(Long productId, ProductUpdateRequest request) {
         Product product = getProduct(productId);
-        if (request.barcode() != null
-                && !request.barcode().equals(product.getBarcode())
-                && productRepository.existsByBarcode(request.barcode())) {
+        String barcode = blankToNull(request.barcode());
+        if (barcode != null
+                && !barcode.equals(product.getBarcode())
+                && productRepository.existsByBarcode(barcode)) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "이미 등록된 바코드입니다.");
         }
-        if (request.barcode() == null
-                && productRepository.existsByNameAndManufacturerAndIdNot(request.name(), request.manufacturer(), productId)) {
+        // 식별자(이름·제조사·바코드 유무)가 바뀔 때만 확인한다 — 이미 중복으로 들어와 있는 옛 데이터도
+        // 카테고리·이미지 같은 다른 필드는 고칠 수 있어야 한다.
+        boolean identityChanged = !request.name().equals(product.getName())
+                || !request.manufacturer().equals(product.getManufacturer())
+                || product.getBarcode() != null;
+        if (barcode == null
+                && identityChanged
+                && productRepository.existsByNameAndManufacturerAndBarcodeIsNullAndIdNot(
+                        request.name(), request.manufacturer(), productId)) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, DUPLICATE_NAME_MANUFACTURER_MESSAGE);
         }
         product.update(
-                request.barcode(),
+                barcode,
                 request.name(),
                 request.manufacturer(),
                 request.brand(),
