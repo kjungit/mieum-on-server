@@ -1,14 +1,11 @@
 package org.example.mieumonserver.domain.analysis.util;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.stream.Stream;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.CautionFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.IngredientAgeFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.NutritionFindingResponse;
+import org.example.mieumonserver.global.common.Sha256;
 
 /**
  * AI 설명 캐시 키 = product_id + 구조화된 분석결과 조합의 해시 — 기획서 v1 §11.1 이슈#9.
@@ -21,7 +18,7 @@ public final class AnalysisHasher {
     private AnalysisHasher() {}
 
     public static String hash(Long productId, AnalysisResponse analysis) {
-        return sha256Hex(buildCanonicalString(productId, analysis));
+        return Sha256.hex(buildCanonicalString(productId, analysis));
     }
 
     private static String buildCanonicalString(Long productId, AnalysisResponse analysis) {
@@ -63,15 +60,5 @@ public final class AnalysisHasher {
 
     private static String sortedJoin(Stream<String> stream) {
         return stream.sorted().reduce((a, b) -> a + "," + b).orElse("");
-    }
-
-    private static String sha256Hex(String input) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 알고리즘을 사용할 수 없습니다.", e);
-        }
     }
 }

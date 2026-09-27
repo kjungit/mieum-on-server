@@ -1,9 +1,6 @@
 package org.example.mieumonserver.domain.user.util;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import org.example.mieumonserver.global.common.Sha256;
 
 /**
  * refresh 토큰 저장용 해시. {@code domain/analysis/util/AnalysisHasher}와 동일한 패턴(SHA-256)이지만
@@ -17,11 +14,6 @@ public final class RefreshTokenHasher {
     private RefreshTokenHasher() {}
 
     public static String hash(String token) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 알고리즘을 사용할 수 없습니다.", e);
-        }
+        return Sha256.hex(token);
     }
 }
