@@ -131,18 +131,19 @@ API를 추가하거나 수정할 때 다음 사항을 함께 고려한다.
 
 ```text
 main
- └── feature/*
- └── fix/*
- └── refactor/*
- └── chore/*
+ └── dev
+      └── feature/*
+      └── fix/*
+      └── refactor/*
+      └── chore/*
 ```
 
-작업은 반드시 별도의 브랜치에서 진행한다.
+작업은 반드시 `dev`에서 딴 별도의 브랜치에서 진행한다.
 
 예:
 
 ```bash
-git checkout -b feature/user-login
+git checkout -b feature/user-login dev
 ```
 
 ### Commit
@@ -161,7 +162,7 @@ test: 회원 서비스 테스트 추가
 
 ### Pull Request
 
-`main`에 직접 push하지 않는다.
+`main`/`dev`에 직접 push하지 않는다. PR의 base는 `dev`다.
 
 작업 순서:
 
@@ -176,7 +177,7 @@ Pull Request
     ↓
 review
     ↓
-main merge
+dev merge
 ```
 
 ## Testing (테스트)

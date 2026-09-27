@@ -5,6 +5,8 @@
 이 문서는 두 기획 문서(서비스 개요, 기능 정의서)에 등장하는 데이터를 기준으로 ERD를 정리한 것이다.
 두 문서 모두 "데이터 구성"을 간략하게만 제시하고 있어, 실제 기능(알레르기 3단계 상태, 분석 근거, 성분 alias, AI 캐싱 등)을 구현하려면 원본에 없던 테이블/컬럼이 추가로 필요하다. 추가된 부분은 표에 **(신규)** 로 표시했다.
 
+> **2026-09 동기화**: 구현하면서 추가된 컬럼/테이블/제약을 실제 Flyway 마이그레이션(`src/main/resources/db/migration`) 기준으로 반영했다. 구현 단계에서 추가된 항목은 **(구현 추가, Vn)** 으로 표시한다. 이 문서와 마이그레이션이 다르면 마이그레이션이 실제 스키마다.
+
 ---
 
 ## 1. MVP(P0) 핵심 ERD
@@ -26,9 +28,10 @@ erDiagram
     USERS {
         bigint id PK
         varchar email UK
-        varchar password
+        varchar password "nullable — OAuth 전용 계정은 없음 (구현 추가, V14)"
         varchar nickname
         varchar status "ACTIVE/WITHDRAWN"
+        varchar role "USER/ADMIN, 기본 USER (구현 추가, V11)"
         timestamp created_at
         timestamp updated_at
         timestamp withdrawn_at "탈퇴 시각, nullable"
@@ -51,11 +54,12 @@ erDiagram
         varchar status "(신규) HAS/NONE/UNKNOWN — 서비스개요 원본은 컬럼 없이 존재 여부만 가정"
         timestamp updated_at
     }
+    %% CHILD_ALLERGIES: UK(child_id, ingredient_id)
 
     INGREDIENTS {
         bigint id PK
         varchar name UK
-        varchar type "ALLERGEN/ADDITIVE/NUTRIENT 등"
+        varchar type "ALLERGEN/ADDITIVE/NUTRIENT/ETC"
         text description
         timestamp created_at
     }
@@ -63,7 +67,7 @@ erDiagram
     INGREDIENT_ALIASES {
         bigint id PK
         bigint ingredient_id FK
-        varchar alias_name "예: MSG, L-글루탐산나트륨"
+        varchar alias_name UK "예: MSG, L-글루탐산나트륨 — 전역 유니크(한 표기는 한 성분에만 매칭)"
     }
 
     INGREDIENT_RULES {
@@ -120,16 +124,19 @@ erDiagram
         bigint ingredient_id FK
         int display_order
     }
+    %% PRODUCT_INGREDIENTS: UK(product_id, ingredient_id)
 
     NUTRITIONS {
         bigint product_id PK, FK
-        varchar basis "(신규) PER_100G/PER_SERVING — 단위 기준 명시 필요"
+        varchar basis "(신규) PER_100G/PER_SERVING/PER_TOTAL — PER_TOTAL은 푸드QR 실측으로 추가"
         int calories
         decimal carbohydrate
         decimal sugar
         decimal protein
         decimal fat
         decimal sodium
+        numeric total_content "nullable, PER_TOTAL 해석용 총 내용량 (구현 추가, V9)"
+        varchar total_content_unit "nullable, 예: g/ml (구현 추가, V9)"
     }
 ```
 
@@ -159,7 +166,7 @@ erDiagram
     USER_OAUTH_ACCOUNTS {
         bigint id PK
         bigint user_id FK
-        varchar provider "KAKAO/NAVER/GOOGLE"
+        varchar provider "KAKAO/GOOGLE (NAVER 미구현)"
         varchar provider_user_id
         timestamp linked_at
     }
@@ -170,6 +177,7 @@ erDiagram
         bigint product_id FK
         timestamp created_at
     }
+    %% FAVORITES: UK(user_id, product_id)
 
     RECENT_VIEWS {
         bigint id PK
@@ -177,6 +185,7 @@ erDiagram
         bigint product_id FK
         timestamp viewed_at
     }
+    %% RECENT_VIEWS: UK(user_id, product_id) — 같은 제품을 다시 보면 행을 추가하지 않고 viewed_at만 갱신
 
     CHILD_CAUTION_INGREDIENTS {
         bigint id PK
@@ -184,6 +193,7 @@ erDiagram
         bigint ingredient_id FK
         timestamp created_at
     }
+    %% CHILD_CAUTION_INGREDIENTS: UK(child_id, ingredient_id)
 
     RAW_INGREDIENT_SCANS {
         bigint id PK
@@ -207,7 +217,7 @@ erDiagram
     AI_EXPLANATIONS {
         bigint id PK
         bigint product_id FK
-        varchar analysis_hash UK "product_id + 구조화된 분석결과(ageWarning/allergyWarning/highSodium/sugarIncluded 등) 조합 해시 — 결정: 기획서 v1 §11.1 이슈#9"
+        varchar analysis_hash UK "product_id + 구조화된 분석결과(AnalysisResponse) 조합 해시 — 결정: 기획서 v1 §11.1 이슈#9"
         text explanation_text
         timestamp created_at
     }
@@ -216,7 +226,7 @@ erDiagram
         bigint id PK
         bigint child_id FK
         bigint product_id FK "nullable, 원재료 촬영 기반 기록 가능"
-        varchar meal_type "breakfast/lunch/dinner/snack"
+        varchar meal_type "BREAKFAST/LUNCH/DINNER/SNACK"
         date recorded_date
         timestamp created_at
     }
@@ -224,11 +234,56 @@ erDiagram
 
 ---
 
+## 2-1. 구현 단계에서 추가된 테이블 (기획 문서에 없음)
+
+```mermaid
+erDiagram
+    USERS ||--o{ REFRESH_TOKENS : "발급"
+
+    REFRESH_TOKENS {
+        bigint id PK
+        bigint user_id FK
+        varchar token_hash UK "원문이 아니라 해시만 저장 (V12)"
+        timestamp expires_at
+        timestamp created_at
+    }
+
+    KNOWLEDGE_CHUNKS {
+        bigint id PK
+        varchar source_type "INGREDIENT/INGREDIENT_RULE/EVIDENCE — 코퍼스 출처 (V10)"
+        bigint source_id "출처 행 id, FK 아님"
+        varchar title
+        varchar source_org
+        varchar source_url
+        text content
+        vector embedding "pgvector(768)"
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    CHAT_ANSWER_CACHE {
+        bigint id PK
+        varchar question_hash UK "intent + 정규화 질문 (+ 개인화 시 분석 해시) (V10)"
+        varchar intent "KNOWLEDGE/PERSONALIZED/NEEDS_CONTEXT"
+        bigint user_id "FK 없음"
+        bigint child_id "nullable, FK 없음"
+        bigint product_id "nullable, FK 없음"
+        text answer_text
+        text cited_chunk_ids
+        timestamp created_at
+    }
+```
+
+- `REFRESH_TOKENS`: 로그아웃/재발급 회전을 위해 서버가 refresh 토큰을 기억해야 해서 추가했다. 만료 행은 배치(`ExpiredRefreshTokenCleanupJob`)가 지운다.
+- `KNOWLEDGE_CHUNKS`/`CHAT_ANSWER_CACHE`: RAG 챗봇용. `CHAT_ANSWER_CACHE`는 FK가 없어 DB가 삭제를 막아주지 않으므로, 아이 삭제·탈퇴 회원 파기 시 애플리케이션이 명시적으로 지운다(개인화 답변은 개인정보).
+
+---
+
 ## 3. 테이블별 설계 메모
 
 | 테이블 | Phase | 비고 |
 |---|---|---|
-| USERS | P0 | 소셜 로그인은 향후 확장. **결정: 이메일 기준 자동 병합** — 소셜 로그인 이메일이 기존 계정과 같으면 `USER_OAUTH_ACCOUNTS`로 자동 연결한다 (기획서 v1 §11.1 이슈#1) |
+| USERS | P0 | **결정: 이메일 기준 자동 병합** — 소셜 로그인 이메일이 기존 계정과 같으면 `USER_OAUTH_ACCOUNTS`로 자동 연결한다 (기획서 v1 §11.1 이슈#1). 단, provider가 이메일 인증을 보장하지 않으면 자동 연결하지 않는다. `role`(USER/ADMIN)로 운영 데이터 쓰기 권한을 나눈다 |
 | CHILDREN | P0 | 월령은 저장하지 않고 `birth_date` 기준 매 요청 시 계산 (기능정의서 4.1 원칙 유지). **결정(변경): `gender`는 선택 입력으로 다시 포함한다** — 최초에는 분석 로직 미사용을 이유로 제외했으나 결정을 뒤집었다. 분석 로직에는 여전히 사용하지 않는다 (기획서 v1 §11.1 이슈#8) |
 | CHILD_ALLERGIES | P0 | 원본 문서는 존재 유무만 암시하지만, 기능정의서 4.2는 "있음/없음/알 수 없음" 3단계를 명시 → `status` 컬럼 필수 |
 | INGREDIENTS | P0 | 제품보다 장기적 핵심 자산 (서비스개요 11장) |
@@ -236,14 +291,14 @@ erDiagram
 | INGREDIENT_RULES | P0 | 서비스개요 6장의 "분석 기준"을 데이터로 관리하기 위한 테이블. **결정: DB로 관리하고 운영자가 값을 수정할 수 있게 한다** (기획서 v1 §11.1) |
 | ANALYSIS_EVIDENCES | P0 | 기능정의서 7장 "분석 근거 [근거 보기]" 구현을 위해 신규 추가 |
 | NUTRITION_THRESHOLDS | P0 | 기능정의서 6.3 영양 분석용. `INGREDIENT_RULES`와 분리한 이유는 판정 근거가 원재료 목록이 아니라 제품의 `NUTRITIONS` 수치이기 때문이다 — 걸어둘 `ingredient_id`가 없다. `basis`가 임계치의 분모이고, `NUTRITIONS.basis`와 맞지 않으면 비교하지 않는다. 출처 컬럼은 NOT NULL — 근거를 보여줄 수 없는 임계치는 넣지 않는다 |
-| PRODUCTS | P0 | `source`/`external_id`로 식약처 API 캐시 여부 구분 (서비스개요 11장 캐싱 전략). **결정: `barcode`가 없으면 `(name, manufacturer)` 조합으로 유니크 식별** (기획서 v1 §11.1) |
+| PRODUCTS | P0 | `source`/`external_id`로 식약처 API 캐시 여부 구분 (서비스개요 11장 캐싱 전략). **결정: `barcode`가 없으면 `(name, manufacturer)` 조합으로 식별** (기획서 v1 §11.1) — DB 유니크 제약이 아니라 애플리케이션 레벨에서 확인한다(같은 제조사의 다른 맛/용량이 같은 이름을 가질 수 있어 하드 제약은 오탐 위험) |
 | PRODUCT_INGREDIENTS | P0 | 함량(%) 컬럼은 없음 — 필요 시 향후 추가 (5장 참고) |
-| NUTRITIONS | P0 | 식약처 API 원본 데이터가 100g 기준인지 1회 제공량 기준인지 확인 후 `basis` 값 확정 필요 |
+| NUTRITIONS | P0 | 푸드QR 실측 결과 "총 내용량당" 기준으로 내려와 `PER_TOTAL`을 추가했다. `PER_TOTAL`은 `total_content`/`total_content_unit` 없이는 해석할 수 없어 함께 저장한다 |
 | FAVORITES / RECENT_VIEWS | P1 | 구조 단순, 우선순위 낮음 |
-| CHILD_CAUTION_INGREDIENTS | MVP 제외 가능 (기능정의서 4.3) | 개인화 확장 시 사용 |
+| CHILD_CAUTION_INGREDIENTS | P1 (기능정의서 4.3) | 등록/조회/삭제 API 구현됨 |
 | RAW_INGREDIENT_SCANS | P0~P1 | OCR 원본 텍스트를 별도 저장해야 재분석·정확도 개선에 활용 가능 (원본 문서에 해당 테이블 없음) |
 | RAW_INGREDIENT_SCAN_ITEMS | P0 | **결정: OCR 매칭 실패 원재료는 삭제/제외하지 않고 `match_status=UNMATCHED`로 남겨 "확인 필요"로 노출** (기획서 v1 §11.1). 스캔 1건에서 분리된 원재료별 매칭 결과를 저장 |
-| USER_OAUTH_ACCOUNTS | P1~P2 | 소셜 로그인 도입 시 사용. `(provider, provider_user_id)` UK. 실제 로그인 기능은 아직 MVP 범위 밖이지만 계정 통합 정책은 미리 결정해둠 |
+| USER_OAUTH_ACCOUNTS | P1~P2 | `(provider, provider_user_id)` UK. 카카오/구글 로그인 흐름은 구현됐고, 실제 벤더 클라이언트는 키 확보 후 연결한다 |
 | AI_EXPLANATIONS | P1 | 서비스개요 8장 원칙 "AI 결과는 저장/재사용" 구현을 위한 캐시 테이블. **결정: 캐시 키 = `product_id` + 구조화된 분석결과 조합 해시** (기획서 v1 §11.1 이슈#9) — 같은 제품이라도 아이의 알레르기/연령 조건이 다르면 분석결과 조합이 달라져 별도 캐시 항목이 된다 |
 | INTAKE_RECORDS | P2 | 기능정의서 14장, 최우선순위 아님 |
 

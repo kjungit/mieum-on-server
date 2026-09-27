@@ -22,14 +22,14 @@ global/
 
 - **BaseEntity / BaseCreatedAtEntity**: `common/BaseEntity`(`created_at`+`updated_at` 둘 다 있는 테이블용)와 `common/BaseCreatedAtEntity`(`created_at`만 있는 테이블용)를 상속해서 중복 선언하지 않는다. 둘 다 `@EnableJpaAuditing`(`config/JpaAuditingConfig`)에 의존하므로 이 설정 클래스를 지우지 않는다. `updated_at`만 있는 테이블(`CHILD_ALLERGIES`)처럼 두 base 클래스 어디에도 안 맞는 경우는 해당 Entity에 직접 `@LastModifiedDate` 필드 + `@EntityListeners(AuditingEntityListener.class)`를 붙인다.
 - **예외 응답**: 프로젝트 전역에서 동일한 에러 응답 구조(`ErrorCode` + `ErrorResponse`)를 쓴다. 도메인 서비스에서 즉흥적으로 다른 형태의 에러를 응답하지 않는다.
-- **security**: 이메일-비밀번호 로그인에 더해 소셜 로그인(카카오/구글, `global/oauth` + `domain/user/service/OAuthLoginService`)도 구현되어 있다. 네이버는 아직 미구현(`OAuth2ClientConfig`에 `@Bean("NAVER")`만 추가하면 되는 구조). 이메일 자동 병합 정책은 `.docs/mieum_on_기획서_v1.md` §11.1 이슈#1 + `domain/user/CLAUDE.md` 참고 — provider가 이메일 인증을 보장하지 않으면 기존 계정에 자동 연결하지 않는다.
+- **security**: 이메일-비밀번호 로그인에 더해 소셜 로그인(카카오/구글) **흐름**(`domain/user/service/OAuthLoginService`: state 발급 → 콜백 → 계정 연결/생성 → 교환코드 → JWT)은 구현되어 있다. 단, 실제 벤더 키가 없어 `OAuth2ClientConfig`는 카카오/구글 모두 `NotConfiguredOAuth2Client`를 등록한다 — 키가 생기면 해당 `@Bean` 메서드만 실제 구현체로 바꾼다. 네이버는 아직 미구현(`@Bean("NAVER")`만 추가하면 되는 구조). 역할 기반 인가(USER/ADMIN)는 `SecurityConfig`에 있다. 이메일 자동 병합 정책은 `.docs/mieum_on_기획서_v1.md` §11.1 이슈#1 + `domain/user/CLAUDE.md` 참고 — provider가 이메일 인증을 보장하지 않으면 기존 계정에 자동 연결하지 않는다.
 - 비밀번호는 반드시 해시(BCrypt 등)로 저장하고, 어떤 로그에도 access token/refresh token/password 원문을 출력하지 않는다 (루트 `CLAUDE.md` Security 규칙).
 - **storage**: `ImageStorage.delete`는 이미 없는 파일이어도 예외를 던지지 않는다 — 개인정보 파기 배치가 한 건 때문에 멈추면 나머지 사용자의 파기가 밀린다. 구현체를 새로 만들 때 이 계약을 지킨다.
 - **스케줄링**: `@Scheduled` 작업은 이 패키지가 아니라 최상위 `batch` 패키지에 둔다(도메인 로직이기 때문). 여기에는 `@EnableScheduling` 설정만 있다.
 
 ## build.gradle / 실행 환경
 
-`spring-boot-starter-data-jpa`, PostgreSQL 드라이버, `spring-boot-starter-validation`, Lombok을 추가해뒀다. 테스트는 H2(`testRuntimeOnly`)로 컨텍스트를 띄운다 (`src/test/resources/application.yaml`).
+주요 의존성: `spring-boot-starter-web`/`-restclient`/`-data-jpa`/`-validation`/`-security`, jjwt, Flyway(+PostgreSQL 모듈), PostgreSQL 드라이버, Lombok, Jacoco. 테스트는 H2(`testRuntimeOnly`)로 컨텍스트를 띄운다 (`src/test/resources/application.yaml`) — CI는 환경변수로 datasource를 덮어써 같은 테스트를 PostgreSQL에 대해 돌린다(`.github/workflows/ci.yml`).
 
 - `src/main/resources/application.yaml`의 `spring.datasource`는 `DB_URL`/`DB_USERNAME`/`DB_PASSWORD` 환경변수를 읽는다. 실제 값은 `.env`/배포 환경에만 두고 커밋하지 않는다.
 - `spring.jpa.hibernate.ddl-auto: validate`로 안전하게 잡아뒀다 — Hibernate가 스키마를 자동으로 바꾸지 않는다. 실제 스키마는 **Flyway 마이그레이션**(`src/main/resources/db/migration`)으로 만든다. Entity를 바꾸면 마이그레이션도 함께 추가한다. 단, 테스트는 H2 + `flyway.enabled=false`라 마이그레이션이 실행되지 않으므로, 마이그레이션 자체는 PostgreSQL에 직접 적용해 확인해야 한다.

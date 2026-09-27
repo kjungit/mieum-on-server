@@ -5,7 +5,7 @@
 ## 테이블
 
 - **USERS**: `id`, `email`(UK), `password`(nullable — OAuth 전용 계정은 없음), `nickname`, `status`(ACTIVE/WITHDRAWN), `role`(USER/ADMIN), `created_at`, `updated_at`, `withdrawn_at`(nullable)
-- **USER_OAUTH_ACCOUNTS**: `id`, `user_id`(FK), `provider`(KAKAO/GOOGLE 구현됨, NAVER 미구현), `provider_user_id`, `linked_at`
+- **USER_OAUTH_ACCOUNTS**: `id`, `user_id`(FK), `provider`(KAKAO/GOOGLE 흐름 구현됨 — 실제 벤더 클라이언트는 키 미확보로 `NotConfiguredOAuth2Client`, NAVER 미구현), `provider_user_id`, `linked_at`
 - **REFRESH_TOKENS**: `id`, `user_id`(FK), `token_hash`(UK), `expires_at`, `created_at` — ERD v1에는 없는 신규 테이블(`V12`). 원문이 아니라 해시를 저장한다
 
 ## 결정된 사항 (`.docs/mieum_on_기획서_v1.md` §11.1)
@@ -23,6 +23,9 @@
 | POST | `/api/auth/login` | 불필요 | refresh 토큰을 저장소에 기록한다 |
 | POST | `/api/auth/reissue` | 불필요 | 유효한 refresh 토큰 자체가 자격 증명. 재발급 시 **회전**(쓰던 토큰 즉시 폐기) |
 | POST | `/api/auth/logout` | 불필요 | 저장소에서 삭제. 이미 없는 토큰이어도 성공(멱등) |
+| GET | `/api/auth/oauth/{provider}/authorize-url` | 불필요 | provider 인가 URL + CSRF state 발급 |
+| GET | `/api/auth/oauth/{provider}/callback` | 불필요 | state 검증 → 계정 연결/생성 → 일회용 교환코드를 담아 앱 딥링크로 리다이렉트 |
+| POST | `/api/auth/oauth/exchange` | 불필요 | 교환코드로 JWT 발급(`AuthService.issueTokens` 재사용 — refresh 토큰 저장 포함) |
 | DELETE | `/api/users/me` | 필요 | 소프트 삭제 + 해당 사용자의 refresh 토큰 전부 폐기 |
 
 access 토큰에는 역할이 담긴다. 인가 판단에 요청마다 DB를 조회하지 않기 위해서이며, **역할을 바꿔도 access 토큰이 만료돼야 반영된다.**
@@ -39,6 +42,7 @@ UPDATE users SET role = 'ADMIN' WHERE email = '<운영자 이메일>';
 
 ## 컨벤션
 
+- **트랜잭션**: Service 클래스 레벨이 `@Transactional(readOnly = true)`다. 다른 빈의 쓰기 메서드(`AuthService.issueTokens` 등)를 호출하는 메서드는 **호출하는 쪽에서** `@Transactional`을 붙여야 한다 — 안 그러면 기본 전파(REQUIRED)로 readOnly 트랜잭션에 합류해 PostgreSQL이 INSERT를 거부한다(H2는 거부하지 않아 테스트에서 안 보일 수 있다).
 - 비밀번호는 `PasswordEncoder`(BCrypt)로 해시 후 저장. 평문 저장/평문 비교 금지. OAuth 전용 계정은 `password`가 `null`이므로 `AuthService.login()`은 이 경우를 명시적으로 `INVALID_CREDENTIALS`로 막는다.
 - `email`은 회원가입 시점에 유니크 검증(존재 여부 조회) 후 저장 — DB 유니크 제약과 애플리케이션 검증 둘 다 유지한다.
 - 회원가입/로그인/탈퇴는 루트 `CLAUDE.md`가 테스트를 우선하라고 명시한 핵심 영역이다. Service 로직 작성 시 단위 테스트를 함께 작성한다 (성공 케이스뿐 아니라 이메일 중복, 탈퇴 계정 재로그인 시도 등 예외 케이스 포함).

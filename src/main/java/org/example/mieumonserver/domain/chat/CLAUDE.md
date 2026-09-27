@@ -50,8 +50,8 @@ POST /api/chat (message, childId?, productId?)
 
 ## 아직 미정 / 알려진 갭
 
-- `/api/chat/reindex`에 별도 권한 체계가 없다 — 이 프로젝트에 이미 문서화된 "역할(Role) 기반 인가
-  없음" 갭(루트 CLAUDE.md 미구현 목록)이 여기도 그대로 적용된다. 운영 전 반드시 해결해야 한다.
+- `/api/chat/reindex`는 ADMIN 전용이다(`global/security/SecurityConfig`) — 외부 임베딩 호출 비용이
+  들어 일반 사용자가 호출할 수 없게 막아뒀다.
 - `KnowledgeChunkSearchRepository`는 pgvector 전용 네이티브 쿼리라 **H2 기반 자동 테스트 대상에서
   제외**했다. 실제 검색 품질은 로컬/스테이징 Postgres에 대해 수동으로 검증한다.
 - Gemini REST 응답 스키마(`GeminiEmbeddingClient`/`GeminiChatCompletionClient`의 private record들)는
