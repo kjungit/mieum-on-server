@@ -60,6 +60,8 @@ POST /api/chat (message, childId?, productId?)
 
 ## 컨벤션
 
+- 답변 캐시 저장(`ChatAnswerCacheWriter.saveIfAbsent`)은 `NOT_SUPPORTED`다. 예전에는 `REQUIRES_NEW`였는데, 동시 요청으로 유니크 위반이 나면 예외를 잡아도 커밋 시점에 `UnexpectedRollbackException`이 새어 나와 500이 됐다(PostgreSQL에서 재현, `ChatAnswerCacheWriterIntegrationTest`).
+
 - `KnowledgeIndexingService`는 `domain/ingredient`의 Repository(`IngredientRepository` 등)를 직접
   주입한다 — `domain/analysis/service/AnalysisService`가 이미 쓰는 것과 동일한 패턴(다른 도메인의
   Service만 거쳐야 하는 것은 아니고, 읽기 전용으로 Repository를 조합하는 것 자체는 이 코드베이스에서
