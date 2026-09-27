@@ -107,6 +107,12 @@ public class OAuthLoginService {
                 .toUriString();
     }
 
+    /**
+     * 쓰기 트랜잭션을 여기서 직접 연다 — 클래스 레벨이 readOnly라, 이 메서드가 그대로 두면
+     * {@link AuthService#issueTokens}가 기본 전파(REQUIRED)로 그 readOnly 트랜잭션에 합류해
+     * refresh 토큰 INSERT가 PostgreSQL에서 거부된다.
+     */
+    @Transactional
     public TokenResponse exchangeCode(String code) {
         Long userId = oneTimeCodeStore
                 .consume(code)
