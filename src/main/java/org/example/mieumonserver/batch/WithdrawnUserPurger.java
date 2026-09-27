@@ -4,6 +4,7 @@ import java.util.List;
 import org.example.mieumonserver.domain.activity.repository.FavoriteRepository;
 import org.example.mieumonserver.domain.activity.repository.IntakeRecordRepository;
 import org.example.mieumonserver.domain.activity.repository.RecentViewRepository;
+import org.example.mieumonserver.domain.chat.repository.ChatAnswerCacheRepository;
 import org.example.mieumonserver.domain.child.entity.Child;
 import org.example.mieumonserver.domain.child.repository.ChildAllergyRepository;
 import org.example.mieumonserver.domain.child.repository.ChildCautionIngredientRepository;
@@ -44,6 +45,7 @@ public class WithdrawnUserPurger {
     private final RawIngredientScanRepository rawIngredientScanRepository;
     private final RawIngredientScanItemRepository rawIngredientScanItemRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final ChatAnswerCacheRepository chatAnswerCacheRepository;
 
     public WithdrawnUserPurger(
             UserRepository userRepository,
@@ -56,7 +58,8 @@ public class WithdrawnUserPurger {
             RecentViewRepository recentViewRepository,
             RawIngredientScanRepository rawIngredientScanRepository,
             RawIngredientScanItemRepository rawIngredientScanItemRepository,
-            RefreshTokenRepository refreshTokenRepository) {
+            RefreshTokenRepository refreshTokenRepository,
+            ChatAnswerCacheRepository chatAnswerCacheRepository) {
         this.userRepository = userRepository;
         this.userOauthAccountRepository = userOauthAccountRepository;
         this.childRepository = childRepository;
@@ -68,6 +71,7 @@ public class WithdrawnUserPurger {
         this.rawIngredientScanRepository = rawIngredientScanRepository;
         this.rawIngredientScanItemRepository = rawIngredientScanItemRepository;
         this.refreshTokenRepository = refreshTokenRepository;
+        this.chatAnswerCacheRepository = chatAnswerCacheRepository;
     }
 
     /** 반환값은 삭제 완료 후 지워야 할 업로드 이미지 URL 목록이다 — 실제 파일 삭제는 호출자 몫이다. */
@@ -91,9 +95,12 @@ public class WithdrawnUserPurger {
         favoriteRepository.deleteAllByUserId(userId);
         recentViewRepository.deleteAllByUserId(userId);
         refreshTokenRepository.deleteAllByUserId(userId);
-        // 소셜 로그인(Phase 2~3)은 아직 실제 구현 전이라 지금은 항상 빈 삭제지만, user_oauth_accounts는
-        // user_id에 FK를 걸고 있어(V1__init_schema.sql) 연동 계정이 하나라도 있으면 이걸 안 지우고
-        // userRepository.deleteById만 호출하는 순간 FK 위반으로 파기 전체가 실패한다.
+        // chat_answer_cache는 FK가 없어(V10) 안 지워도 삭제가 실패하지 않는다 — 그래서 더더욱
+        // 명시적으로 지워야 개인화된 답변(아이의 알레르기/월령)이 조용히 남지 않는다.
+        chatAnswerCacheRepository.deleteAllByUserId(userId);
+        // user_oauth_accounts는 user_id에 FK를 걸고 있어(V1__init_schema.sql) 소셜 로그인으로 연동된
+        // 계정이 하나라도 있으면 이걸 안 지우고 userRepository.deleteById만 호출하는 순간 FK 위반으로
+        // 파기 전체가 실패한다.
         userOauthAccountRepository.deleteAllByUserId(userId);
         userRepository.deleteById(userId);
 

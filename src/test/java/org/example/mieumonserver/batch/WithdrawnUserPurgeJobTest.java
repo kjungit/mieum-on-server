@@ -14,6 +14,9 @@ import org.example.mieumonserver.domain.activity.entity.RecentView;
 import org.example.mieumonserver.domain.activity.repository.FavoriteRepository;
 import org.example.mieumonserver.domain.activity.repository.IntakeRecordRepository;
 import org.example.mieumonserver.domain.activity.repository.RecentViewRepository;
+import org.example.mieumonserver.domain.chat.entity.ChatAnswerCache;
+import org.example.mieumonserver.domain.chat.entity.ChatIntent;
+import org.example.mieumonserver.domain.chat.repository.ChatAnswerCacheRepository;
 import org.example.mieumonserver.domain.child.entity.AllergyStatus;
 import org.example.mieumonserver.domain.child.entity.Child;
 import org.example.mieumonserver.domain.child.entity.ChildAllergy;
@@ -77,6 +80,9 @@ class WithdrawnUserPurgeJobTest {
     private RawIngredientScanItemRepository rawIngredientScanItemRepository;
 
     @Autowired
+    private ChatAnswerCacheRepository chatAnswerCacheRepository;
+
+    @Autowired
     private EntityManager entityManager;
 
     @MockitoBean
@@ -98,6 +104,7 @@ class WithdrawnUserPurgeJobTest {
         assertThat(childAllergyRepository.findAll()).isEmpty();
         assertThat(intakeRecordRepository.findAll()).isEmpty();
         assertThat(rawIngredientScanItemRepository.findAll()).isEmpty();
+        assertThat(chatAnswerCacheRepository.findAll()).isEmpty();
     }
 
     @Test
@@ -164,9 +171,9 @@ class WithdrawnUserPurgeJobTest {
     }
 
     /**
-     * user_oauth_accounts.user_id는 users(id)에 FK가 걸려 있다(소셜 로그인 기능 자체는 아직
-     * 없어도 테이블은 이미 있다) — 이 행을 안 지우고 userRepository.deleteById만 부르면 FK
-     * 위반으로 파기 전체가 실패해 탈퇴 회원이 계속 WITHDRAWN 상태로 남는다.
+     * user_oauth_accounts.user_id는 users(id)에 FK가 걸려 있다 — 소셜 로그인으로 연동된 계정을
+     * 안 지우고 userRepository.deleteById만 부르면 FK 위반으로 파기 전체가 실패해 탈퇴 회원이
+     * 계속 WITHDRAWN 상태로 남는다.
      */
     @Test
     void 연동된_소셜_로그인_계정도_함께_지운다() {
@@ -223,6 +230,13 @@ class WithdrawnUserPurgeJobTest {
                 .rawIngredientScan(scan)
                 .rawText("정제수")
                 .displayOrder(0)
+                .build());
+        chatAnswerCacheRepository.save(ChatAnswerCache.builder()
+                .questionHash("withdrawn-user-hash")
+                .intent(ChatIntent.PERSONALIZED)
+                .userId(user.getId())
+                .childId(child.getId())
+                .answerText("답변")
                 .build());
         flush();
         return user.getId();
