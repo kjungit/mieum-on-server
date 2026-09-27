@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -43,7 +44,11 @@ class AiExplanationServiceTest {
 
     @BeforeEach
     void setUp() {
-        aiExplanationService = new AiExplanationService(analysisService, aiExplanationClient, aiExplanationRepository);
+        aiExplanationService = new AiExplanationService(
+                analysisService,
+                aiExplanationClient,
+                aiExplanationRepository,
+                new AiExplanationCacheWriter(aiExplanationRepository));
     }
 
     @Test
@@ -84,6 +89,33 @@ class AiExplanationServiceTest {
         assertThat(response.explanationText()).isEqualTo("캐시된 설명");
         assertThat(response.cached()).isTrue();
         verify(aiExplanationClient, never()).explain(any());
+    }
+
+    /**
+     * 같은 분석 조건의 요청 두 개가 동시에 캐시 미스를 보고, 이 요청이 저장 경쟁에서 진 경우다 —
+     * 500이 아니라 먼저 저장된 설명을 돌려줘야 한다.
+     */
+    @Test
+    void 동시_요청이_먼저_저장했으면_저장된_설명을_돌려준다() {
+        AnalysisResponse analysis = analysisOf();
+        when(analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID)).thenReturn(analysis);
+        AiExplanation winner = AiExplanation.builder()
+                .productId(PRODUCT_ID)
+                .analysisHash("hash")
+                .explanationText("먼저 저장된 설명")
+                .build();
+        ReflectionTestUtils.setField(winner, "id", 7L);
+        when(aiExplanationRepository.findByAnalysisHash(org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(Optional.empty(), Optional.of(winner));
+        when(aiExplanationClient.explain(any(AiExplanationPrompt.class))).thenReturn("늦게 만든 설명");
+        when(aiExplanationRepository.save(any(AiExplanation.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate analysis_hash"));
+
+        AiExplanationResponse response = aiExplanationService.explain(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.id()).isEqualTo(7L);
+        assertThat(response.explanationText()).isEqualTo("먼저 저장된 설명");
+        assertThat(response.cached()).isTrue();
     }
 
     private AnalysisResponse analysisOf() {
