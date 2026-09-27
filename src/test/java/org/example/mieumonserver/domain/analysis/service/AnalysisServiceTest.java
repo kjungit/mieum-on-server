@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -215,6 +216,18 @@ class AnalysisServiceTest {
         assertThat(responses).hasSize(2);
         assertThat(responses.get(0).productName()).isEqualTo("제품");
         assertThat(responses.get(1).productName()).isEqualTo("제품");
+    }
+
+    @Test
+    void 여러_제품을_비교해도_아이_정보는_한_번만_조회한다() {
+        givenChild(12, List.of());
+        givenProductWithoutIngredients(PRODUCT_ID, null);
+        givenProductWithoutIngredients(PRODUCT_ID_2, null);
+
+        analysisService.compare(USER_ID, CHILD_ID, List.of(PRODUCT_ID, PRODUCT_ID_2));
+
+        verify(childService, times(1)).getChild(USER_ID, CHILD_ID);
+        verify(childAllergyService, times(1)).getAllergies(USER_ID, CHILD_ID);
     }
 
     @Test

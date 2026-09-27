@@ -2,9 +2,8 @@ package org.example.mieumonserver.domain.product.service;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
-import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.dto.response.IngredientSummaryResponse;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.product.dto.request.ProductIngredientAddRequest;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
 import org.example.mieumonserver.domain.product.entity.Product;
@@ -21,23 +20,21 @@ public class ProductIngredientService {
 
     private final ProductService productService;
     private final ProductIngredientRepository productIngredientRepository;
-    private final IngredientRepository ingredientRepository;
+    private final IngredientService ingredientService;
 
     public ProductIngredientService(
             ProductService productService,
             ProductIngredientRepository productIngredientRepository,
-            IngredientRepository ingredientRepository) {
+            IngredientService ingredientService) {
         this.productService = productService;
         this.productIngredientRepository = productIngredientRepository;
-        this.ingredientRepository = ingredientRepository;
+        this.ingredientService = ingredientService;
     }
 
     @Transactional
     public ProductIngredientResponse add(Long productId, ProductIngredientAddRequest request) {
         Product product = productService.getProduct(productId);
-        Ingredient ingredient = ingredientRepository
-                .findById(request.ingredientId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.ENTITY_NOT_FOUND, "성분을 찾을 수 없습니다."));
+        IngredientSummaryResponse ingredient = ingredientService.getSummary(request.ingredientId());
         if (productIngredientRepository.existsByProductAndIngredientId(product, request.ingredientId())) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "이미 연결된 성분입니다.");
         }
@@ -48,7 +45,7 @@ public class ProductIngredientService {
                 .build();
         ProductIngredient saved = productIngredientRepository.save(productIngredient);
         return new ProductIngredientResponse(
-                saved.getId(), ingredient.getId(), ingredient.getName(), saved.getDisplayOrder());
+                saved.getId(), ingredient.id(), ingredient.name(), saved.getDisplayOrder());
     }
 
     public List<ProductIngredientResponse> list(Long productId) {
@@ -57,8 +54,7 @@ public class ProductIngredientService {
 
         List<Long> ingredientIds =
                 productIngredients.stream().map(ProductIngredient::getIngredientId).toList();
-        Map<Long, String> ingredientNames = ingredientRepository.findAllById(ingredientIds).stream()
-                .collect(Collectors.toMap(Ingredient::getId, Ingredient::getName));
+        Map<Long, String> ingredientNames = ingredientService.getNamesByIds(ingredientIds);
 
         return productIngredients.stream()
                 .map(pi -> new ProductIngredientResponse(

@@ -5,12 +5,19 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import com.jayway.jsonpath.JsonPath;
+import java.util.ArrayList;
+import java.util.List;
+import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ocr.entity.RawIngredientScan;
+import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanItemRepository;
+import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanRepository;
 import org.example.mieumonserver.domain.user.entity.User;
 import org.example.mieumonserver.domain.user.entity.UserRole;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
 import org.example.mieumonserver.global.ocr.OcrClient;
 import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
 import org.example.mieumonserver.global.storage.ImageStorage;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,11 +30,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * 클래스 레벨 {@code @Transactional}을 달지 않는다 — 스캔 생성은 OCR·업로드 동안 커넥션을 잡지 않도록
+ * 트랜잭션 없이(NOT_SUPPORTED) 돌아서, 테스트 트랜잭션 안에서 만든 커밋되지 않은 성분 픽스처를 볼 수
+ * 없다. 대신 만든 데이터를 {@link #tearDown()}에서 직접 지운다.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Transactional
 class RawIngredientScanControllerTest {
 
     @Autowired
@@ -39,6 +50,18 @@ class RawIngredientScanControllerTest {
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
 
+    @Autowired
+    private IngredientRepository ingredientRepository;
+
+    @Autowired
+    private RawIngredientScanRepository rawIngredientScanRepository;
+
+    @Autowired
+    private RawIngredientScanItemRepository rawIngredientScanItemRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
     @MockitoBean
     private OcrClient ocrClient;
 
@@ -48,12 +71,15 @@ class RawIngredientScanControllerTest {
     private MockMvcTester mvcTester;
     private String accessToken;
     private String adminToken;
+    private final List<Long> userIds = new ArrayList<>();
+    private final List<String> ingredientNames = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         mvcTester = create(mockMvc);
         User user = userRepository.save(
                 User.builder().email("ocr-tester@mieumon.com").password("x").nickname("테스터").build());
+        userIds.add(user.getId());
         accessToken = jwtTokenProvider.generateAccessToken(user.getId(), "USER");
         // 성분·제품 같은 운영 데이터 쓰기는 ADMIN 전용이라, 픽스처 생성에만 별도 토큰을 쓴다.
         User admin = userRepository.save(User.builder()
@@ -62,7 +88,25 @@ class RawIngredientScanControllerTest {
                 .nickname("운영자")
                 .role(UserRole.ADMIN)
                 .build());
+        userIds.add(admin.getId());
         adminToken = jwtTokenProvider.generateAccessToken(admin.getId(), UserRole.ADMIN.name());
+    }
+
+    @AfterEach
+    void tearDown() {
+        transactionTemplate.executeWithoutResult(status -> {
+            for (Long userId : userIds) {
+                List<RawIngredientScan> scans = rawIngredientScanRepository.findAllByUserId(userId);
+                if (!scans.isEmpty()) {
+                    rawIngredientScanItemRepository.deleteAllByRawIngredientScanIn(scans);
+                    rawIngredientScanRepository.deleteAllByUserId(userId);
+                }
+            }
+            ingredientRepository.findAll().stream()
+                    .filter(ingredient -> ingredientNames.contains(ingredient.getName()))
+                    .forEach(ingredientRepository::delete);
+            userRepository.deleteAllById(userIds);
+        });
     }
 
     @Test
@@ -114,6 +158,7 @@ class RawIngredientScanControllerTest {
 
         User otherUser = userRepository.save(
                 User.builder().email("other-ocr@mieumon.com").password("x").nickname("타인").build());
+        userIds.add(otherUser.getId());
         String otherToken = jwtTokenProvider.generateAccessToken(otherUser.getId(), "USER");
         mvcTester
                 .get()
@@ -125,6 +170,7 @@ class RawIngredientScanControllerTest {
     }
 
     private void createIngredient(String name) {
+        ingredientNames.add(name);
         mvcTester
                 .post()
                 .uri("/api/ingredients")

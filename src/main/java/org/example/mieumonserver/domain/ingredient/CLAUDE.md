@@ -39,4 +39,6 @@
 
 ## 컨벤션
 
+- 다른 도메인(child/product/ocr)은 성분 존재 확인·이름 조회를 `IngredientRepository` 직접 주입이 아니라 `IngredientService`의 공개 메서드로 한다 — `getSummary(id)`(없으면 `ENTITY_NOT_FOUND`), `getNamesByIds(ids)`(id→이름 맵, 없는 id는 빠짐), `ingredientIdLookup()`(이름/별칭→id, OCR·푸드QR 매칭용). 예외: 분석 엔진(`domain/analysis`)과 챗봇 색인(`domain/chat`)은 규칙·근거를 배치로 읽는 소비자라 ingredient Repository를 직접 쓴다.
+
 - 성분명 매칭(OCR 결과 등)은 `INGREDIENTS.name` 직접 비교가 아니라 `INGREDIENT_ALIASES`를 함께 조회해서 처리한다 — 이 매칭 로직은 `domain/ocr`에서 호출하지만 마스터 데이터 소유권은 이 도메인에 있다.

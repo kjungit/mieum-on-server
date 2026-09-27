@@ -58,9 +58,7 @@ class FoodQrImportServiceTest {
     void setUp() {
         foodQrImportService = new FoodQrImportService(
                 foodQrClient,
-                productRepository,
-                productIngredientRepository,
-                nutritionRepository,
+                new FoodQrProductWriter(productRepository, productIngredientRepository, nutritionRepository),
                 ingredientService);
     }
 

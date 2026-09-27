@@ -3,6 +3,7 @@ package org.example.mieumonserver.domain.ingredient.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -158,6 +159,32 @@ class IngredientServiceTest {
         Map<String, Long> lookup = ingredientService.ingredientIdLookup();
 
         assertThat(lookup).containsEntry("우유", 1L).containsEntry("전지분유", 1L);
+    }
+
+    @Test
+    void 성분_ID_목록으로_이름_맵을_만든다() {
+        when(ingredientRepository.findAllById(List.of(1L, 2L)))
+                .thenReturn(List.of(ingredientOf(1L, "우유"), ingredientOf(2L, "대두")));
+
+        Map<Long, String> names = ingredientService.getNamesByIds(List.of(1L, 2L));
+
+        assertThat(names).containsEntry(1L, "우유").containsEntry(2L, "대두");
+    }
+
+    @Test
+    void 빈_ID_목록이면_조회하지_않고_빈_맵을_반환한다() {
+        assertThat(ingredientService.getNamesByIds(List.of())).isEmpty();
+        verifyNoInteractions(ingredientRepository);
+    }
+
+    @Test
+    void 없는_성분의_요약을_조회하면_실패한다() {
+        when(ingredientRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> ingredientService.getSummary(99L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.ENTITY_NOT_FOUND);
     }
 
     private Ingredient ingredientOf(Long id, String name) {

@@ -1,11 +1,8 @@
 package org.example.mieumonserver.domain.chat.util;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Locale;
 import org.example.mieumonserver.domain.chat.entity.ChatIntent;
+import org.example.mieumonserver.global.common.Sha256;
 
 /**
  * 챗봇 답변 캐시 키. {@code domain/analysis/util/AnalysisHasher}와 동일한 패턴(SHA-256).
@@ -22,16 +19,6 @@ public final class ChatAnswerHasher {
 
     public static String hash(ChatIntent intent, String normalizedQuestion, String analysisHash) {
         String canonical = "intent=" + intent + ";question=" + normalizedQuestion + ";analysis=" + (analysisHash == null ? "" : analysisHash);
-        return sha256Hex(canonical);
-    }
-
-    private static String sha256Hex(String input) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 알고리즘을 사용할 수 없습니다.", e);
-        }
+        return Sha256.hex(canonical);
     }
 }

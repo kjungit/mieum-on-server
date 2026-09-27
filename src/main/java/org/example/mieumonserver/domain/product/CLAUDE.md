@@ -12,6 +12,7 @@
 
 - **바코드 없는 제품** (`.docs/mieum_on_기획서_v1.md` §11.1 이슈#7): `barcode`는 nullable + `@Column(unique = true)`로 둔다. Postgres의 UNIQUE 제약은 표준 SQL대로 NULL을 서로 다른 값으로 취급하므로 barcode가 없는(NULL) 제품이 여러 개 있어도 제약에 걸리지 않는다 — 별도 partial unique index가 필요 없다. barcode가 없는 제품은 `(name, manufacturer)` 조합으로 애플리케이션 레벨에서 식별/중복 검사한다(DB 유니크 제약은 걸지 않음 — 동일 제조사의 다른 맛/용량 제품이 실제로 같은 name+manufacturer를 가질 수 있어 하드 제약으로 걸면 오탐 가능성이 있다).
 - **푸드QR 알레르기 정보 저장**: 알레르기 전용 컬럼/테이블이 없으므로, 푸드QR이 내려주는 알레르기 유발 성분도 원재료 목록에 합쳐(중복 제외) 원재료와 똑같이 `ingredients`/`ingredient_aliases` 마스터에 매칭한 뒤 `PRODUCT_INGREDIENTS`에 저장한다(`FoodQrImportService.saveIngredients`). 매칭되지 않은 이름은 저장되지 않는다. 그래야 분석 엔진이 원재료와 같은 경로로 알레르기를 판정한다.
+- **푸드QR 임포트의 트랜잭션**: 제품 목록 조회(`ProductService.list`)와 `FoodQrImportService.importByBarcode`는 둘 다 트랜잭션 없이(`NOT_SUPPORTED`) 돈다 — `NOT_SUPPORTED`는 호출자의 트랜잭션을 일시 중단할 뿐 커넥션을 반납하지 않아서, 호출자가 트랜잭션을 열고 있으면 외부 호출 내내 커넥션을 붙잡은 채 저장용 커넥션을 하나 더 요구한다(동시 임포트가 몰리면 풀 고갈). 외부 API를 트랜잭션 없이 호출하고, 저장만 `FoodQrProductWriter`의 트랜잭션으로 한다. 같은 바코드 동시 임포트로 barcode UNIQUE 위반이 나면 writer 트랜잭션이 롤백된 뒤 **바깥에서** 잡아 빈 결과로 폴백한다(`global/CLAUDE.md`의 유니크 위반 규칙).
 - **데이터 출처 구분**: `source`/`external_id`로 자체 등록 제품과 식약처 API로 캐싱한 제품을 구분한다. 식약처 API로 조회한 제품은 재조회를 위해 `external_id`(API 원본 ID)를 반드시 저장한다.
 
 ## 확정된 사항 (실측 완료)

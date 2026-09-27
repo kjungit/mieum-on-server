@@ -1,5 +1,6 @@
 package org.example.mieumonserver.domain.analysis.service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.example.mieumonserver.domain.analysis.dto.response.AgeAnalysisResponse;
@@ -14,6 +15,7 @@ import org.example.mieumonserver.domain.analysis.util.AnalysisHasher;
 import org.example.mieumonserver.global.ai.AiExplanationClient;
 import org.example.mieumonserver.global.ai.AiExplanationPrompt;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -28,36 +30,56 @@ public class AiExplanationService {
     private final AnalysisService analysisService;
     private final AiExplanationClient aiExplanationClient;
     private final AiExplanationRepository aiExplanationRepository;
+    private final AiExplanationCacheWriter aiExplanationCacheWriter;
 
     public AiExplanationService(
             AnalysisService analysisService,
             AiExplanationClient aiExplanationClient,
-            AiExplanationRepository aiExplanationRepository) {
+            AiExplanationRepository aiExplanationRepository,
+            AiExplanationCacheWriter aiExplanationCacheWriter) {
         this.analysisService = analysisService;
         this.aiExplanationClient = aiExplanationClient;
         this.aiExplanationRepository = aiExplanationRepository;
+        this.aiExplanationCacheWriter = aiExplanationCacheWriter;
     }
 
-    @Transactional
+    /**
+     * 외부 LLM 호출은 수 초가 걸릴 수 있어 그동안 DB 커넥션을 잡고 있지 않도록 트랜잭션 없이 실행한다
+     * ({@code ChatQueryService.ask}와 같은 이유). 분석·캐시 조회·저장은 각자 자기 트랜잭션을 연다.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AiExplanationResponse explain(Long userId, Long childId, Long productId) {
         AnalysisResponse analysis = analysisService.analyze(userId, childId, productId);
         String analysisHash = AnalysisHasher.hash(productId, analysis);
 
         return aiExplanationRepository
                 .findByAnalysisHash(analysisHash)
-                .map(cached ->
-                        new AiExplanationResponse(cached.getId(), cached.getExplanationText(), true, cached.getCreatedAt()))
+                .map(AiExplanationService::cachedResponse)
                 .orElseGet(() -> generateAndCache(productId, analysisHash, analysis));
     }
 
     private AiExplanationResponse generateAndCache(Long productId, String analysisHash, AnalysisResponse analysis) {
         String explanationText = aiExplanationClient.explain(buildPrompt(analysis));
-        AiExplanation saved = aiExplanationRepository.save(AiExplanation.builder()
-                .productId(productId)
-                .analysisHash(analysisHash)
-                .explanationText(explanationText)
-                .build());
-        return new AiExplanationResponse(saved.getId(), saved.getExplanationText(), false, saved.getCreatedAt());
+        return aiExplanationCacheWriter
+                .saveIfAbsent(AiExplanation.builder()
+                        .productId(productId)
+                        .analysisHash(analysisHash)
+                        .explanationText(explanationText)
+                        .build())
+                .map(saved -> new AiExplanationResponse(
+                        saved.getId(), saved.getExplanationText(), false, saved.getCreatedAt()))
+                // 동시 요청이 먼저 저장했다 — 같은 분석 조건이면 같은 설명을 보여주는 게 캐시의 계약이므로
+                // 방금 만든 문장 대신 저장된 쪽을 돌려준다. 저장된 행이 없다면 유니크 위반이 아닌 다른
+                // 제약(예: LLM 호출 중 제품 삭제로 인한 FK) 때문에 저장만 못 한 것이라, 이미 만든 설명은
+                // 캐시 없이 그대로 보여준다 — 저장되지 않았으므로 id는 없다.
+                .orElseGet(() -> aiExplanationRepository
+                        .findByAnalysisHash(analysisHash)
+                        .map(AiExplanationService::cachedResponse)
+                        .orElseGet(() -> new AiExplanationResponse(null, explanationText, false, LocalDateTime.now())));
+    }
+
+    private static AiExplanationResponse cachedResponse(AiExplanation cached) {
+        return new AiExplanationResponse(cached.getId(), cached.getExplanationText(), true, cached.getCreatedAt());
     }
 
     private AiExplanationPrompt buildPrompt(AnalysisResponse analysis) {

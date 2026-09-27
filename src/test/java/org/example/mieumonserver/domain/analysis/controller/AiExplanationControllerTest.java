@@ -7,12 +7,18 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import com.jayway.jsonpath.JsonPath;
+import java.util.ArrayList;
+import java.util.List;
+import org.example.mieumonserver.domain.analysis.repository.AiExplanationRepository;
+import org.example.mieumonserver.domain.child.repository.ChildRepository;
+import org.example.mieumonserver.domain.product.repository.ProductRepository;
 import org.example.mieumonserver.domain.user.entity.User;
 import org.example.mieumonserver.domain.user.entity.UserRole;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
 import org.example.mieumonserver.global.ai.AiExplanationClient;
 import org.example.mieumonserver.global.ai.AiExplanationPrompt;
 import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,11 +30,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * 클래스 레벨 {@code @Transactional}을 달지 않는다 — {@code AiExplanationService.explain}은 LLM 호출
+ * 동안 커넥션을 잡지 않도록 트랜잭션 없이(NOT_SUPPORTED) 돌아서, 테스트 트랜잭션 안에서 만든 커밋되지
+ * 않은 픽스처를 볼 수 없다. 대신 만든 데이터를 {@link #tearDown()}에서 직접 지운다.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Transactional
 class AiExplanationControllerTest {
 
     @Autowired
@@ -39,6 +49,22 @@ class AiExplanationControllerTest {
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
+
+    @Autowired
+    private AiExplanationRepository aiExplanationRepository;
+
+    @Autowired
+    private ChildRepository childRepository;
+
+    @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    private final List<Long> userIds = new ArrayList<>();
+    private final List<Long> childIds = new ArrayList<>();
+    private final List<Long> productIds = new ArrayList<>();
 
     @MockitoBean
     private AiExplanationClient aiExplanationClient;
@@ -52,6 +78,7 @@ class AiExplanationControllerTest {
         mvcTester = create(mockMvc);
         User user = userRepository.save(
                 User.builder().email("ai-explanation-tester@mieumon.com").password("x").nickname("테스터").build());
+        userIds.add(user.getId());
         accessToken = jwtTokenProvider.generateAccessToken(user.getId(), "USER");
         // 성분·제품 같은 운영 데이터 쓰기는 ADMIN 전용이라, 픽스처 생성에만 별도 토큰을 쓴다.
         User admin = userRepository.save(User.builder()
@@ -60,7 +87,20 @@ class AiExplanationControllerTest {
                 .nickname("운영자")
                 .role(UserRole.ADMIN)
                 .build());
+        userIds.add(admin.getId());
         adminToken = jwtTokenProvider.generateAccessToken(admin.getId(), UserRole.ADMIN.name());
+    }
+
+    @AfterEach
+    void tearDown() {
+        transactionTemplate.executeWithoutResult(status -> {
+            aiExplanationRepository.findAll().stream()
+                    .filter(explanation -> productIds.contains(explanation.getProductId()))
+                    .forEach(aiExplanationRepository::delete);
+            childRepository.deleteAllById(childIds);
+            productRepository.deleteAllById(productIds);
+            userRepository.deleteAllById(userIds);
+        });
     }
 
     @Test
@@ -115,7 +155,9 @@ class AiExplanationControllerTest {
                         """)
                 .exchange();
         result.assertThat().hasStatus(201);
-        return readLong(result, "$.data.id");
+        Long childId = readLong(result, "$.data.id");
+        childIds.add(childId);
+        return childId;
     }
 
     private Long createProduct() throws Exception {
@@ -129,7 +171,9 @@ class AiExplanationControllerTest {
                         """)
                 .exchange();
         result.assertThat().hasStatus(201);
-        return readLong(result, "$.data.id");
+        Long productId = readLong(result, "$.data.id");
+        productIds.add(productId);
+        return productId;
     }
 
     private Long readLong(MvcTestResult result, String path) throws Exception {

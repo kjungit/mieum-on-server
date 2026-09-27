@@ -4,26 +4,26 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.example.mieumonserver.domain.child.service.ChildService;
-import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
 import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.ingredient.util.IngredientNameMatcher;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanItemResponse;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanResponse;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanSummaryResponse;
-import org.example.mieumonserver.domain.ocr.entity.MatchStatus;
 import org.example.mieumonserver.domain.ocr.entity.RawIngredientScan;
 import org.example.mieumonserver.domain.ocr.entity.RawIngredientScanItem;
 import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanItemRepository;
 import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanRepository;
+import org.example.mieumonserver.domain.ocr.repository.ScanItemCount;
 import org.example.mieumonserver.domain.ocr.util.IngredientTextParser;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.example.mieumonserver.global.ocr.OcrClient;
 import org.example.mieumonserver.global.storage.ImageStorage;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -36,7 +36,7 @@ public class RawIngredientScanService {
     private final OcrClient ocrClient;
     private final RawIngredientScanRepository rawIngredientScanRepository;
     private final RawIngredientScanItemRepository rawIngredientScanItemRepository;
-    private final IngredientRepository ingredientRepository;
+    private final RawIngredientScanWriter rawIngredientScanWriter;
     private final IngredientService ingredientService;
 
     public RawIngredientScanService(
@@ -45,36 +45,42 @@ public class RawIngredientScanService {
             OcrClient ocrClient,
             RawIngredientScanRepository rawIngredientScanRepository,
             RawIngredientScanItemRepository rawIngredientScanItemRepository,
-            IngredientRepository ingredientRepository,
+            RawIngredientScanWriter rawIngredientScanWriter,
             IngredientService ingredientService) {
         this.childService = childService;
         this.imageStorage = imageStorage;
         this.ocrClient = ocrClient;
         this.rawIngredientScanRepository = rawIngredientScanRepository;
         this.rawIngredientScanItemRepository = rawIngredientScanItemRepository;
-        this.ingredientRepository = ingredientRepository;
+        this.rawIngredientScanWriter = rawIngredientScanWriter;
         this.ingredientService = ingredientService;
     }
 
-    @Transactional
+    /**
+     * OCR·업로드는 외부 호출이라 수 초가 걸릴 수 있어, 그동안 DB 커넥션을 잡고 있지 않도록 트랜잭션
+     * 밖에서 한다. DB 저장만 {@link RawIngredientScanWriter}의 트랜잭션으로 묶는다.
+     *
+     * <p>OCR을 업로드보다 먼저 하는 이유: OCR이 실패하면 저장할 스캔이 없으니 파일도 남기지 않는다.
+     * 업로드 뒤 DB 저장이 실패하면 올린 파일을 지운다 — 어떤 스캔 행도 가리키지 않는 파일이 남는다.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public RawIngredientScanResponse create(Long userId, Long childId, MultipartFile image) {
         validateImage(image);
         if (childId != null) {
             childService.getChild(userId, childId);
         }
 
-        String imageUrl = imageStorage.upload(image);
         String rawText = ocrClient.extractText(image);
         List<String> rawTexts = IngredientTextParser.parse(rawText);
         Map<String, Long> ingredientIdByText = ingredientService.ingredientIdLookup();
 
-        RawIngredientScan scan = rawIngredientScanRepository.save(RawIngredientScan.builder()
+        String imageUrl = imageStorage.upload(image);
+        RawIngredientScan scan = RawIngredientScan.builder()
                 .userId(userId)
                 .childId(childId)
                 .imageUrl(imageUrl)
                 .ocrRawText(rawText)
-                .build());
-
+                .build();
         List<RawIngredientScanItem> items = new ArrayList<>();
         for (int i = 0; i < rawTexts.size(); i++) {
             String text = rawTexts.get(i);
@@ -85,9 +91,15 @@ public class RawIngredientScanService {
                     .displayOrder(i)
                     .build());
         }
-        rawIngredientScanItemRepository.saveAll(items);
 
-        return toResponse(scan, items);
+        RawIngredientScan saved;
+        try {
+            saved = rawIngredientScanWriter.save(scan, items);
+        } catch (RuntimeException e) {
+            imageStorage.delete(imageUrl);
+            throw e;
+        }
+        return toResponse(saved, items);
     }
 
     public RawIngredientScanResponse getScan(Long userId, Long scanId) {
@@ -97,14 +109,20 @@ public class RawIngredientScanService {
     }
 
     public List<RawIngredientScanSummaryResponse> getMyScans(Long userId) {
-        return rawIngredientScanRepository.findAllByUserId(userId).stream()
+        List<RawIngredientScan> scans = rawIngredientScanRepository.findAllByUserId(userId);
+        if (scans.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, ScanItemCount> countsByScanId = rawIngredientScanItemRepository.countByScans(scans).stream()
+                .collect(Collectors.toMap(ScanItemCount::getScanId, Function.identity()));
+        return scans.stream()
                 .map(scan -> {
-                    List<RawIngredientScanItem> items = rawIngredientScanItemRepository.findAllByRawIngredientScan(scan);
-                    int matched = (int) items.stream()
-                            .filter(item -> item.getMatchStatus() == MatchStatus.MATCHED)
-                            .count();
+                    // 항목이 하나도 분리되지 않은 스캔은 집계 결과에 행이 없다 — 0건으로 본다.
+                    ScanItemCount count = countsByScanId.get(scan.getId());
+                    int total = count != null ? (int) count.getTotalCount() : 0;
+                    int matched = count != null ? (int) count.getMatchedCount() : 0;
                     return new RawIngredientScanSummaryResponse(
-                            scan.getId(), scan.getImageUrl(), matched, items.size() - matched, scan.getCreatedAt());
+                            scan.getId(), scan.getImageUrl(), matched, total - matched, scan.getCreatedAt());
                 })
                 .toList();
     }
@@ -122,8 +140,7 @@ public class RawIngredientScanService {
     private RawIngredientScanResponse toResponse(RawIngredientScan scan, List<RawIngredientScanItem> items) {
         List<Long> matchedIngredientIds =
                 items.stream().map(RawIngredientScanItem::getIngredientId).filter(Objects::nonNull).toList();
-        Map<Long, String> ingredientNames = ingredientRepository.findAllById(matchedIngredientIds).stream()
-                .collect(Collectors.toMap(Ingredient::getId, Ingredient::getName));
+        Map<Long, String> ingredientNames = ingredientService.getNamesByIds(matchedIngredientIds);
 
         List<RawIngredientScanItemResponse> itemResponses = items.stream()
                 .map(item -> new RawIngredientScanItemResponse(

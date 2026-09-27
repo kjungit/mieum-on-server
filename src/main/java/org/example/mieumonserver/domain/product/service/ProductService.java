@@ -2,9 +2,7 @@ package org.example.mieumonserver.domain.product.service;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
-import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
-import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.domain.product.dto.request.ProductCreateRequest;
 import org.example.mieumonserver.domain.product.dto.request.ProductUpdateRequest;
 import org.example.mieumonserver.domain.product.dto.response.NutritionResponse;
@@ -22,6 +20,7 @@ import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -32,19 +31,19 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final ProductIngredientRepository productIngredientRepository;
     private final NutritionRepository nutritionRepository;
-    private final IngredientRepository ingredientRepository;
+    private final IngredientService ingredientService;
     private final FoodQrImportService foodQrImportService;
 
     public ProductService(
             ProductRepository productRepository,
             ProductIngredientRepository productIngredientRepository,
             NutritionRepository nutritionRepository,
-            IngredientRepository ingredientRepository,
+            IngredientService ingredientService,
             FoodQrImportService foodQrImportService) {
         this.productRepository = productRepository;
         this.productIngredientRepository = productIngredientRepository;
         this.nutritionRepository = nutritionRepository;
-        this.ingredientRepository = ingredientRepository;
+        this.ingredientService = ingredientService;
         this.foodQrImportService = foodQrImportService;
     }
 
@@ -70,7 +69,13 @@ public class ProductService {
      * 바코드는 제품을 하나로 특정하므로 다른 조건보다 우선한다. 나머지 둘은 함께 걸 수 있다
      * (예: 특정 카테고리 안에서 이름 검색). 빈 문자열은 조건을 걸지 않은 것으로 본다 —
      * 프론트가 입력값을 비웠을 때 결과가 0건이 되지 않게 한다.
+     *
+     * <p>트랜잭션 없이(NOT_SUPPORTED) 실행한다 — 바코드 미스 시 푸드QR 외부 호출이 이어지는데,
+     * 여기서 readOnly 트랜잭션을 열어두면 그 호출 내내 커넥션을 붙잡은 채 임포트 저장용 커넥션을 하나
+     * 더 요구한다. 동시 임포트가 풀 크기만큼 몰리면 서로 커넥션을 기다리며 멈춘다. 각 조회는
+     * Repository가 자기 트랜잭션으로 처리하고, 응답 변환은 지연 로딩 없는 기본 컬럼만 쓴다.
      */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<ProductSummaryResponse> list(String keyword, String barcode, String category) {
         if (barcode != null && !barcode.isBlank()) {
             // 자체 DB에 없으면 푸드QR API로 조회 후 캐싱한다 — 실패해도 예외를 올리지 않고
@@ -115,8 +120,7 @@ public class ProductService {
         List<ProductIngredient> productIngredients = productIngredientRepository.findAllByProduct(product);
         List<Long> ingredientIds =
                 productIngredients.stream().map(ProductIngredient::getIngredientId).toList();
-        Map<Long, String> ingredientNames = ingredientRepository.findAllById(ingredientIds).stream()
-                .collect(Collectors.toMap(Ingredient::getId, Ingredient::getName));
+        Map<Long, String> ingredientNames = ingredientService.getNamesByIds(ingredientIds);
         List<ProductIngredientResponse> ingredients = productIngredients.stream()
                 .map(pi -> new ProductIngredientResponse(
                         pi.getId(),

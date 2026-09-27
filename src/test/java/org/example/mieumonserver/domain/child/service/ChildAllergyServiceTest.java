@@ -17,7 +17,9 @@ import org.example.mieumonserver.domain.child.entity.ChildAllergy;
 import org.example.mieumonserver.domain.child.repository.ChildAllergyRepository;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
+import org.example.mieumonserver.domain.ingredient.repository.IngredientAliasRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
+import org.example.mieumonserver.domain.ingredient.service.IngredientService;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,11 +41,14 @@ class ChildAllergyServiceTest {
     @Mock
     private IngredientRepository ingredientRepository;
 
+    @Mock
+    private IngredientAliasRepository ingredientAliasRepository;
+
     private ChildAllergyService childAllergyService;
 
     @BeforeEach
     void setUp() {
-        childAllergyService = new ChildAllergyService(childService, childAllergyRepository, ingredientRepository);
+        childAllergyService = new ChildAllergyService(childService, childAllergyRepository, new IngredientService(ingredientRepository, ingredientAliasRepository));
     }
 
     @Test
