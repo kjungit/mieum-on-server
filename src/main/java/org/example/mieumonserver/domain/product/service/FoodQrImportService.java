@@ -19,9 +19,6 @@ import org.example.mieumonserver.domain.product.entity.NutritionBasis;
 import org.example.mieumonserver.domain.product.entity.Product;
 import org.example.mieumonserver.domain.product.entity.ProductIngredient;
 import org.example.mieumonserver.domain.product.entity.ProductSource;
-import org.example.mieumonserver.domain.product.repository.NutritionRepository;
-import org.example.mieumonserver.domain.product.repository.ProductIngredientRepository;
-import org.example.mieumonserver.domain.product.repository.ProductRepository;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.foodqr.FoodQrClient;
 import org.example.mieumonserver.global.foodqr.FoodQrNutrient;
@@ -33,8 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 자체 DB에 없는 바코드를 푸드QR API로 조회해 캐싱한다 (기획서 v1 §2, §11.3의 캐싱 전략).
- * 알레르기 정보는 전용 컬럼/테이블이 없어 원재료와 동일하게 {@code ingredients}(type=ALLERGEN)
- * 마스터 매칭을 거쳐 {@code product_ingredients}에 저장한다 — {@code domain/product/CLAUDE.md} 참고.
+ * 알레르기 정보는 전용 컬럼/테이블이 없어 원재료 목록에 합쳐 성분 마스터에 매칭한 뒤
+ * {@code product_ingredients}에 저장한다 — {@code domain/product/CLAUDE.md} 참고.
  */
 @Slf4j
 @Service
@@ -43,30 +40,28 @@ public class FoodQrImportService {
     private static final Set<String> IMPORT_NUTRIENT_NAMES = Set.of("열량", "나트륨", "탄수화물", "당류", "지방", "단백질");
 
     private final FoodQrClient foodQrClient;
-    private final ProductRepository productRepository;
-    private final ProductIngredientRepository productIngredientRepository;
-    private final NutritionRepository nutritionRepository;
+    private final FoodQrProductWriter foodQrProductWriter;
     private final IngredientService ingredientService;
 
     public FoodQrImportService(
-            FoodQrClient foodQrClient,
-            ProductRepository productRepository,
-            ProductIngredientRepository productIngredientRepository,
-            NutritionRepository nutritionRepository,
-            IngredientService ingredientService) {
+            FoodQrClient foodQrClient, FoodQrProductWriter foodQrProductWriter, IngredientService ingredientService) {
         this.foodQrClient = foodQrClient;
-        this.productRepository = productRepository;
-        this.productIngredientRepository = productIngredientRepository;
-        this.nutritionRepository = nutritionRepository;
+        this.foodQrProductWriter = foodQrProductWriter;
         this.ingredientService = ingredientService;
     }
 
     /**
-     * 호출자({@link ProductService#list})가 readOnly 트랜잭션 안에 있을 수 있어
-     * {@code REQUIRES_NEW}로 별도 쓰기 트랜잭션을 강제한다 — 그러지 않으면 바깥 readOnly
-     * 트랜잭션에 편승해 Hibernate가 flush를 하지 않고, 저장이 조용히 무시된다.
+     * 외부 API 호출은 여러 번의 HTTP 요청이라 수 초가 걸릴 수 있어, 호출자({@link ProductService#list})의
+     * readOnly 트랜잭션을 걷어내고(NOT_SUPPORTED) 트랜잭션 없이 조회한다. 저장만
+     * {@link FoodQrProductWriter}가 자기 쓰기 트랜잭션으로 한다.
+     *
+     * <p>같은 바코드를 두 요청이 거의 동시에 임포트하면 둘 다 캐시 미스로 보고 저장을 시도한다. 진 쪽은
+     * barcode UNIQUE 위반으로 writer 트랜잭션이 롤백되는데, 그 예외를 <b>트랜잭션 밖인 여기서</b> 잡아야
+     * {@code ProductService.list()}가 문서화한 "실패해도 빈 리스트로 폴백"이 지켜진다(트랜잭션 안에서
+     * 잡으면 커밋 시점에 {@code UnexpectedRollbackException}이 나 500이 된다 —
+     * {@code FoodQrImportConcurrencyTest}). 다음 조회부터는 이긴 쪽이 저장한 제품을 자체 DB에서 찾는다.
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Optional<ProductSummaryResponse> importByBarcode(String barcode) {
         Optional<FoodQrProduct> fetched;
         try {
@@ -80,34 +75,24 @@ public class FoodQrImportService {
         }
 
         FoodQrProduct data = fetched.get();
-        Product product;
+        Product product = Product.builder()
+                .barcode(barcode)
+                .name(data.name())
+                .manufacturer(data.manufacturer())
+                .category(data.category())
+                .source(ProductSource.MFDS_API)
+                .externalId(data.externalId())
+                .build();
         try {
-            // barcode UNIQUE 제약 때문에, 아직 없던 같은 바코드를 두 요청이 거의 동시에 조회하면
-            // 둘 다 캐시 미스로 보고 여기까지 와서 같은 barcode로 저장을 시도할 수 있다.
-            // IDENTITY 전략이라 save()가 즉시 INSERT를 실행하므로 여기서 바로 잡힌다 — 그러지
-            // 않으면 ProductService.list()가 문서화한 "실패해도 빈 리스트로 폴백"이 깨지고 500이
-            // 된다. 진 쪽은 이번 요청에서는 그냥 빈 값으로 폴백하고, 다음 조회부터는 이긴 쪽이
-            // 저장한 제품을 자체 DB 조회로 찾게 된다.
-            product = productRepository.save(Product.builder()
-                    .barcode(barcode)
-                    .name(data.name())
-                    .manufacturer(data.manufacturer())
-                    .category(data.category())
-                    .source(ProductSource.MFDS_API)
-                    .externalId(data.externalId())
-                    .build());
+            Product saved = foodQrProductWriter.save(product, buildIngredients(product, data), buildNutrition(product, data));
+            return Optional.of(ProductSummaryResponse.from(saved));
         } catch (DataIntegrityViolationException e) {
             log.warn("푸드QR 임포트 동시성 충돌: barcode={}", barcode);
             return Optional.empty();
         }
-
-        saveIngredients(product, data);
-        saveNutrition(product, data);
-
-        return Optional.of(ProductSummaryResponse.from(product));
     }
 
-    private void saveIngredients(Product product, FoodQrProduct data) {
+    private List<ProductIngredient> buildIngredients(Product product, FoodQrProduct data) {
         List<String> names = new ArrayList<>(IngredientTextParser.parse(data.rawIngredientText()));
         for (String allergen : data.allergens()) {
             if (allergen != null && !names.contains(allergen)) {
@@ -115,36 +100,37 @@ public class FoodQrImportService {
             }
         }
         if (names.isEmpty()) {
-            return;
+            return List.of();
         }
 
         Map<String, Long> ingredientIdByText = ingredientService.ingredientIdLookup();
         Set<Long> added = new HashSet<>();
-        List<ProductIngredient> toSave = new ArrayList<>();
+        List<ProductIngredient> ingredients = new ArrayList<>();
         int order = 0;
         for (String name : names) {
             Long ingredientId = IngredientNameMatcher.find(ingredientIdByText, name);
             if (ingredientId == null || !added.add(ingredientId)) {
                 continue;
             }
-            toSave.add(ProductIngredient.builder()
+            ingredients.add(ProductIngredient.builder()
                     .product(product)
                     .ingredientId(ingredientId)
                     .displayOrder(order++)
                     .build());
         }
-        productIngredientRepository.saveAll(toSave);
+        return ingredients;
     }
 
-    private void saveNutrition(Product product, FoodQrProduct data) {
+    /** 가져올 영양성분이 하나도 없으면 null — 빈 영양정보 행을 만들지 않는다. */
+    private Nutrition buildNutrition(Product product, FoodQrProduct data) {
         Map<String, FoodQrNutrient> byName = data.nutrients().stream()
                 .filter(n -> n.name() != null && IMPORT_NUTRIENT_NAMES.contains(n.name()))
                 .collect(Collectors.toMap(FoodQrNutrient::name, n -> n, (first, second) -> first));
         if (byName.isEmpty()) {
-            return;
+            return null;
         }
 
-        nutritionRepository.save(Nutrition.builder()
+        return Nutrition.builder()
                 .product(product)
                 .basis(NutritionBasis.PER_TOTAL)
                 .totalContent(data.totalContent())
@@ -155,7 +141,7 @@ public class FoodQrImportService {
                 .sugar(toDecimal(byName.get("당류")))
                 .fat(toDecimal(byName.get("지방")))
                 .protein(toDecimal(byName.get("단백질")))
-                .build());
+                .build();
     }
 
     private Integer toInt(FoodQrNutrient nutrient) {
