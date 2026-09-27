@@ -291,7 +291,7 @@ erDiagram
 | INGREDIENT_RULES | P0 | 서비스개요 6장의 "분석 기준"을 데이터로 관리하기 위한 테이블. **결정: DB로 관리하고 운영자가 값을 수정할 수 있게 한다** (기획서 v1 §11.1) |
 | ANALYSIS_EVIDENCES | P0 | 기능정의서 7장 "분석 근거 [근거 보기]" 구현을 위해 신규 추가 |
 | NUTRITION_THRESHOLDS | P0 | 기능정의서 6.3 영양 분석용. `INGREDIENT_RULES`와 분리한 이유는 판정 근거가 원재료 목록이 아니라 제품의 `NUTRITIONS` 수치이기 때문이다 — 걸어둘 `ingredient_id`가 없다. `basis`가 임계치의 분모이고, `NUTRITIONS.basis`와 맞지 않으면 비교하지 않는다. 출처 컬럼은 NOT NULL — 근거를 보여줄 수 없는 임계치는 넣지 않는다 |
-| PRODUCTS | P0 | `source`/`external_id`로 식약처 API 캐시 여부 구분 (서비스개요 11장 캐싱 전략). **결정: `barcode`가 없으면 `(name, manufacturer)` 조합으로 식별** (기획서 v1 §11.1) — DB 유니크 제약이 아니라 애플리케이션 레벨에서 확인한다(같은 제조사의 다른 맛/용량이 같은 이름을 가질 수 있어 하드 제약은 오탐 위험) |
+| PRODUCTS | P0 | `source`/`external_id`로 식약처 API 캐시 여부 구분 (서비스개요 11장 캐싱 전략). **결정: `barcode`가 없으면 `(name, manufacturer)` 조합으로 식별** (기획서 v1 §11.1) — DB 유니크 제약이 아니라 애플리케이션 레벨(`ProductService`)에서 확인한다(같은 제조사의 다른 맛/용량이 같은 이름을 가질 수 있어 하드 제약은 오탐 위험) |
 | PRODUCT_INGREDIENTS | P0 | 함량(%) 컬럼은 없음 — 필요 시 향후 추가 (5장 참고) |
 | NUTRITIONS | P0 | 푸드QR 실측 결과 "총 내용량당" 기준으로 내려와 `PER_TOTAL`을 추가했다. `PER_TOTAL`은 `total_content`/`total_content_unit` 없이는 해석할 수 없어 함께 저장한다 |
 | FAVORITES / RECENT_VIEWS | P1 | 구조 단순, 우선순위 낮음 |

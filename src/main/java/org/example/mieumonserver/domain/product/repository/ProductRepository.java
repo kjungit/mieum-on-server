@@ -12,6 +12,11 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     boolean existsByBarcode(String barcode);
 
+    /** 바코드 있는 제품은 바코드로 식별하므로, (name, manufacturer) 중복은 바코드 없는 제품끼리만 본다. */
+    boolean existsByNameAndManufacturerAndBarcodeIsNull(String name, String manufacturer);
+
+    boolean existsByNameAndManufacturerAndBarcodeIsNullAndIdNot(String name, String manufacturer, Long id);
+
     Optional<Product> findByBarcode(String barcode);
 
     List<Product> findByCategoryAndIdNot(String category, Long id, Pageable pageable);

@@ -199,8 +199,9 @@ class AnalysisControllerTest {
     @Test
     void 서로_다른_두_제품을_비교하면_배열로_반환한다() throws Exception {
         Long childId = createChild();
-        Long productId1 = createProduct();
-        Long productId2 = createProduct();
+        // 바코드 없는 제품은 (이름, 제조사)로 구분되므로 이름이 달라야 서로 다른 제품이다.
+        Long productId1 = createProduct("A 과자", "과자");
+        Long productId2 = createProduct("B 과자", "과자");
 
         var result = mvcTester
                 .get()

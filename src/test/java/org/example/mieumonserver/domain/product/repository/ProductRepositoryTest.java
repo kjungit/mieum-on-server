@@ -47,4 +47,21 @@ class ProductRepositoryTest {
         assertThat(productRepository.search(null, "SNACK")).hasSize(1);
         assertThat(productRepository.search(null, "Snack")).hasSize(1);
     }
+
+    @Test
+    void 이름_제조사_중복은_바코드_없는_제품끼리만_보고_자기_자신은_제외한다() {
+        Product noBarcode = productRepository.save(productOf("쌀과자", "과자"));
+        productRepository.save(Product.builder()
+                .barcode("8800000000099")
+                .name("현미과자")
+                .manufacturer("제조사")
+                .source(ProductSource.SELF)
+                .build());
+
+        assertThat(productRepository.existsByNameAndManufacturerAndBarcodeIsNull("쌀과자", "제조사")).isTrue();
+        assertThat(productRepository.existsByNameAndManufacturerAndBarcodeIsNullAndIdNot("쌀과자", "제조사", noBarcode.getId()))
+                .isFalse();
+        // 바코드 있는 제품은 바코드로 식별하므로 이름·제조사가 같아도 중복으로 보지 않는다.
+        assertThat(productRepository.existsByNameAndManufacturerAndBarcodeIsNull("현미과자", "제조사")).isFalse();
+    }
 }
