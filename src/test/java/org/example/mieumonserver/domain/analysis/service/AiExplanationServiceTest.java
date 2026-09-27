@@ -118,6 +118,24 @@ class AiExplanationServiceTest {
         assertThat(response.cached()).isTrue();
     }
 
+    /** 유니크 위반이 아닌 다른 제약으로 저장만 실패한 경우 — 500 대신 방금 만든 설명을 캐시 없이 준다. */
+    @Test
+    void 저장에_실패했는데_저장된_설명도_없으면_생성한_설명을_캐시_없이_돌려준다() {
+        AnalysisResponse analysis = analysisOf();
+        when(analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID)).thenReturn(analysis);
+        when(aiExplanationRepository.findByAnalysisHash(org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(Optional.empty());
+        when(aiExplanationClient.explain(any(AiExplanationPrompt.class))).thenReturn("생성한 설명");
+        when(aiExplanationRepository.save(any(AiExplanation.class)))
+                .thenThrow(new DataIntegrityViolationException("fk violation"));
+
+        AiExplanationResponse response = aiExplanationService.explain(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.id()).isNull();
+        assertThat(response.explanationText()).isEqualTo("생성한 설명");
+        assertThat(response.cached()).isFalse();
+    }
+
     private AnalysisResponse analysisOf() {
         return new AnalysisResponse(
                 "제품",

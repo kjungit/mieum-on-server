@@ -39,7 +39,7 @@ src/test/java/org/example/mieumonserver/
 ## 트랜잭션 경계를 검증하는 테스트
 
 통합 테스트 대부분은 클래스 레벨 `@Transactional`(테스트 후 롤백)이다. 이러면 테스트가 연 쓰기 트랜잭션에 서비스가 합류해서 **서비스의 readOnly 경계, `afterCommit` 콜백, REQUIRES_NEW 분리 같은 트랜잭션 동작이 가려진다.** 이런 동작을 검증할 때는 클래스 레벨 `@Transactional` 없이 작성하고 `@AfterEach`에서 `TransactionTemplate`으로 직접 정리한다(`OAuthLoginServiceTransactionTest`, `ChildDeletionTest`, `*CacheWriterIntegrationTest`, `FoodQrImportConcurrencyTest`).
-- **`NOT_SUPPORTED` 서비스를 거치는 컨트롤러 테스트도 마찬가지다.** 서비스가 테스트 트랜잭션을 일시 중단하고 새 트랜잭션으로 읽으므로, 테스트 트랜잭션 안에서 만든(커밋 안 된) 픽스처가 보이지 않는다(`AiExplanationControllerTest`, `RawIngredientScanControllerTest`).
+- **`NOT_SUPPORTED` 서비스를 거치는 컨트롤러 테스트도 마찬가지다.** 서비스가 테스트 트랜잭션을 일시 중단하고 새 트랜잭션으로 읽으므로, 테스트 트랜잭션 안에서 만든(커밋 안 된) 픽스처가 보이지 않는다(`AiExplanationControllerTest`, `RawIngredientScanControllerTest`, `ProductControllerTest`).
 - 유니크 위반을 잡는 코드는 목 기반 테스트만으로 충분하지 않다 — 목은 트랜잭션을 흉내 내지 않아 `UnexpectedRollbackException`을 재현하지 못한다. 실제 DB에 먼저 행을 넣어두고 충돌을 일으키는 통합 테스트를 함께 둔다. readOnly 트랜잭션 안의 INSERT는 H2가 막지 않고 PostgreSQL만 거부하므로, CI(PostgreSQL)에서 확인된다.
 
 ## 지키지 않을 것

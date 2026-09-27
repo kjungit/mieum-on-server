@@ -6,12 +6,14 @@ import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRepository;
 import org.example.mieumonserver.domain.product.repository.NutritionRepository;
+import org.example.mieumonserver.domain.product.repository.ProductIngredientRepository;
 import org.example.mieumonserver.domain.product.repository.ProductRepository;
 import org.example.mieumonserver.domain.user.entity.User;
 import org.example.mieumonserver.domain.user.entity.UserRole;
@@ -32,15 +34,19 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * 클래스 레벨 {@code @Transactional}을 달지 않는다 — 제품 목록 조회({@code ProductService.list})는 푸드QR
+ * 외부 호출 동안 커넥션을 잡지 않도록 트랜잭션 없이(NOT_SUPPORTED) 돌아서, 테스트 트랜잭션 안에서 만든
+ * 커밋되지 않은 제품을 볼 수 없다. 대신 만든 데이터를 {@link #tearDown()}에서 직접 지운다.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Transactional
 class ProductControllerTest {
+
+    private static final String FOOD_QR_BARCODE = "9990000000000";
+
 
     @Autowired
     private MockMvc mockMvc;
@@ -61,13 +67,19 @@ class ProductControllerTest {
     private JwtTokenProvider jwtTokenProvider;
 
     @Autowired
-    private PlatformTransactionManager transactionManager;
+    private ProductIngredientRepository productIngredientRepository;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @MockitoBean
     private FoodQrClient foodQrClient;
 
     private MockMvcTester mvcTester;
     private String accessToken;
+    private Long userId;
+    private final List<Long> productIds = new ArrayList<>();
+    private final List<Long> ingredientIds = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -79,25 +91,22 @@ class ProductControllerTest {
                 .nickname("운영자")
                 .role(UserRole.ADMIN)
                 .build());
+        userId = user.getId();
         accessToken = jwtTokenProvider.generateAccessToken(user.getId(), UserRole.ADMIN.name());
     }
 
-    /**
-     * FoodQrImportService는 REQUIRES_NEW로 별도 트랜잭션에 커밋하므로, 그 경로로 만들어진
-     * 제품은 이 클래스 레벨 @Transactional 롤백 대상이 아니다 — 그대로 두면 카테고리 목록처럼
-     * 전체 제품을 세는 다른 테스트에 그대로 끼어든다. 이 정리 자체도 테스트의 롤백 트랜잭션
-     * 안에서 지우면 함께 롤백돼 아무 효과가 없으므로, REQUIRES_NEW로 별도 커밋한다.
-     */
     @AfterEach
-    void cleanUpFoodQrImportedProduct() {
-        TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
-        requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        requiresNew.executeWithoutResult(status -> productRepository
-                .findByBarcode("9990000000000")
-                .ifPresent(product -> {
-                    nutritionRepository.deleteById(product.getId());
-                    productRepository.delete(product);
-                }));
+    void tearDown() {
+        transactionTemplate.executeWithoutResult(status -> {
+            productRepository.findByBarcode(FOOD_QR_BARCODE).ifPresent(product -> productIds.add(product.getId()));
+            productRepository.findAllById(productIds).forEach(product -> {
+                productIngredientRepository.deleteAll(productIngredientRepository.findAllByProduct(product));
+                nutritionRepository.findById(product.getId()).ifPresent(nutritionRepository::delete);
+                productRepository.delete(product);
+            });
+            ingredientRepository.deleteAllById(ingredientIds);
+            userRepository.deleteById(userId);
+        });
     }
 
     @Test
@@ -178,6 +187,7 @@ class ProductControllerTest {
 
         Ingredient ingredient = ingredientRepository.save(
                 Ingredient.builder().name("밀").type(IngredientType.ALLERGEN).build());
+        ingredientIds.add(ingredient.getId());
 
         var addResult = mvcTester
                 .post()
@@ -304,8 +314,6 @@ class ProductControllerTest {
                 .isEqualTo(1);
     }
 
-    // FoodQrImportService는 REQUIRES_NEW로 별도 트랜잭션에 커밋하므로, 이 테스트가 저장하는
-    // 제품은 클래스 레벨 @Transactional 롤백 대상이 아니다 — 다른 바코드를 써서 충돌을 피한다.
     @Test
     void 자체_DB에_없는_바코드는_푸드QR_조회_결과로_대체된다() {
         FoodQrProduct data = new FoodQrProduct(
@@ -322,7 +330,7 @@ class ProductControllerTest {
 
         mvcTester
                 .get()
-                .uri("/api/products?barcode=9990000000000")
+                .uri("/api/products?barcode=" + FOOD_QR_BARCODE)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                 .exchange()
                 .assertThat()
@@ -350,7 +358,9 @@ class ProductControllerTest {
                                 .formatted(barcode, name, categoryField))
                 .exchange();
         result.assertThat().hasStatus(201);
-        return readLong(result, "$.data.id");
+        Long productId = readLong(result, "$.data.id");
+        productIds.add(productId);
+        return productId;
     }
 
     private MvcTestResult getWithToken(String uri) {

@@ -51,9 +51,10 @@ public class FoodQrImportService {
     }
 
     /**
-     * 외부 API 호출은 여러 번의 HTTP 요청이라 수 초가 걸릴 수 있어, 호출자({@link ProductService#list})의
-     * readOnly 트랜잭션을 걷어내고(NOT_SUPPORTED) 트랜잭션 없이 조회한다. 저장만
-     * {@link FoodQrProductWriter}가 자기 쓰기 트랜잭션으로 한다.
+     * 외부 API 호출은 여러 번의 HTTP 요청이라 수 초가 걸릴 수 있어 트랜잭션 없이(NOT_SUPPORTED) 조회하고,
+     * 저장만 {@link FoodQrProductWriter}가 자기 쓰기 트랜잭션으로 한다. NOT_SUPPORTED는 호출자의
+     * 트랜잭션을 일시 중단할 뿐 그 커넥션을 반납하지는 않으므로, 호출자({@link ProductService#list})도
+     * 트랜잭션 없이 호출해야 커넥션을 붙잡지 않는다.
      *
      * <p>같은 바코드를 두 요청이 거의 동시에 임포트하면 둘 다 캐시 미스로 보고 저장을 시도한다. 진 쪽은
      * barcode UNIQUE 위반으로 writer 트랜잭션이 롤백되는데, 그 예외를 <b>트랜잭션 밖인 여기서</b> 잡아야

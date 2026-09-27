@@ -26,7 +26,7 @@ PR 스택을 모두 `dev`에 병합한 뒤 코드 전체를 점검하니 정리�
 | PR | 브랜치 | 내용 | 상태 |
 |---|---|---|---|
 | #31 | `fix/child-delete-and-oauth-tx` | 버그 2건 + 문서/ERD 동기화 | 머지 |
-| #32 | `refactor/backend-logic-cleanup` | 로직 구조 정리 (API 변화 없음) + 잠복 버그 2건 | 이 문서 작성 시점 진행 중 |
+| #32 | `refactor/backend-logic-cleanup` | 로직 구조 정리 (API 변화 없음) + 잠복 버그 2건 | 머지 |
 | — | `feature/analysis-gaps` | 분석 기능 보완 (스캔 분석 API 등) | 예정 |
 | — | `feature/user-profile-api` | 회원정보 API, 바코드 없는 제품 중복 확인 | 예정 |
 
@@ -90,8 +90,19 @@ S5에서 `ChatAnswerCacheWriter` 패턴을 그대로 가져오려다, 그 패턴
 테스트의 assertion은 하나도 느슨하게 바꾸지 않았다.
 (예: `AnalysisServiceTest`의 "영양정보 없는 제품은 임계치를 조회하지 않는다"를 지키려고 임계치를 지연 로딩으로 구현했다.)
 
+### 코드리뷰 반영
+- **`NOT_SUPPORTED`는 커넥션을 반납하지 않는다**: `FoodQrImportService`를 `NOT_SUPPORTED`로 바꿨지만, 호출자
+  `ProductService.list`가 클래스 레벨 readOnly 트랜잭션을 열고 있어 푸드QR HTTP 호출 내내 커넥션을 붙잡고
+  저장용 커넥션을 하나 더 요구했다(동시 임포트가 풀 크기만큼 몰리면 교착). `list`도 `NOT_SUPPORTED`로
+  바꿨다 — 응답 변환은 지연 로딩 없는 기본 컬럼만 써서 트랜잭션이 필요 없다. 이에 따라
+  `ProductControllerTest`도 비트랜잭션 테스트로 바꿨다.
+- **AI 설명 저장 실패 시 `NoSuchElementException`**: writer는 모든 무결성 위반을 삼키는데, 호출자는 유니크
+  위반만 가정하고 재조회 결과에 `orElseThrow()`를 걸었다. LLM 호출 중 제품이 삭제되는 식의 FK 위반이면
+  500이 났다. 저장된 행이 없으면 방금 만든 설명을 캐시 없이(`id=null`) 돌려준다 — 웹은
+  `explanationText`만 쓴다.
+
 ### 검증
-- `./gradlew build` — H2 통과, 로컬 PostgreSQL 16에서 전체 345개 통과
+- `./gradlew build` — H2 통과, 로컬 PostgreSQL 16에서 전체 348개 통과
 
 ## 반복해서 배운 것
 
