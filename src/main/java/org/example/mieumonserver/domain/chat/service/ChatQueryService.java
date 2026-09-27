@@ -9,7 +9,6 @@ import java.util.stream.Collectors;
 import org.example.mieumonserver.domain.analysis.dto.response.AgeAnalysisResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.AllergyFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
-import org.example.mieumonserver.domain.analysis.dto.response.CautionFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.EvidenceResponse;
 import org.example.mieumonserver.domain.analysis.service.AnalysisService;
 import org.example.mieumonserver.domain.analysis.util.AnalysisHasher;
@@ -127,7 +126,7 @@ public class ChatQueryService {
                 .build());
 
         List<EvidenceResponse> citedEvidences = topChunks.stream()
-                .map(chunk -> new EvidenceResponse(chunk.id(), chunk.title(), chunk.sourceOrg(), chunk.sourceUrl()))
+                .map(chunk -> new EvidenceResponse(chunk.id(), chunk.title(), chunk.sourceOrg(), chunk.sourceUrl(), null))
                 .toList();
         return new ChatAnswerResponse(answerText, intent, citedEvidences, false);
     }
@@ -143,7 +142,7 @@ public class ChatQueryService {
         List<EvidenceResponse> citedEvidences = chunkIds.stream()
                 .map(chunksById::get)
                 .filter(Objects::nonNull)
-                .map(chunk -> new EvidenceResponse(chunk.getId(), chunk.getTitle(), chunk.getSourceOrg(), chunk.getSourceUrl()))
+                .map(chunk -> new EvidenceResponse(chunk.getId(), chunk.getTitle(), chunk.getSourceOrg(), chunk.getSourceUrl(), null))
                 .toList();
         return new ChatAnswerResponse(cached.getAnswerText(), intent, citedEvidences, true);
     }
@@ -170,8 +169,17 @@ public class ChatQueryService {
                 analysis.needsReview(),
                 analysis.allergyWarnings().stream().map(AllergyFindingResponse::ingredientName).toList(),
                 buildAgeWarnings(analysis.age()),
-                analysis.cautionFindings().stream().map(CautionFindingResponse::ingredientName).toList(),
+                cautionWarnings(analysis),
                 snippets);
+    }
+
+    /** {@code AiExplanationService}와 같은 방식 — 보호자 지정 주의 성분은 표시를 붙여 함께 넘긴다. */
+    private List<String> cautionWarnings(AnalysisResponse analysis) {
+        List<String> warnings = new ArrayList<>();
+        analysis.cautionFindings().forEach(finding -> warnings.add(finding.ingredientName()));
+        analysis.parentCautionFindings()
+                .forEach(finding -> warnings.add(finding.ingredientName() + "(보호자 지정 주의 성분)"));
+        return warnings;
     }
 
     private List<String> buildAgeWarnings(AgeAnalysisResponse age) {

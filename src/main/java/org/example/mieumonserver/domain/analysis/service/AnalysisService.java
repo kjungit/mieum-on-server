@@ -2,6 +2,8 @@ package org.example.mieumonserver.domain.analysis.service;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -16,11 +18,15 @@ import org.example.mieumonserver.domain.analysis.dto.response.CautionFindingResp
 import org.example.mieumonserver.domain.analysis.dto.response.EvidenceResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.IngredientAgeFindingResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.NutritionFindingResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.ParentCautionFindingResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.ScanAnalysisResponse;
 import org.example.mieumonserver.domain.analysis.util.NutritionEvaluator;
 import org.example.mieumonserver.domain.child.dto.response.ChildAllergyResponse;
+import org.example.mieumonserver.domain.child.dto.response.ChildCautionIngredientResponse;
 import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
 import org.example.mieumonserver.domain.child.entity.AllergyStatus;
 import org.example.mieumonserver.domain.child.service.ChildAllergyService;
+import org.example.mieumonserver.domain.child.service.ChildCautionIngredientService;
 import org.example.mieumonserver.domain.child.service.ChildService;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientRule;
 import org.example.mieumonserver.domain.ingredient.entity.NutritionThreshold;
@@ -29,6 +35,10 @@ import org.example.mieumonserver.domain.ingredient.entity.Severity;
 import org.example.mieumonserver.domain.ingredient.repository.AnalysisEvidenceRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRuleRepository;
 import org.example.mieumonserver.domain.ingredient.repository.NutritionThresholdRepository;
+import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanItemResponse;
+import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanResponse;
+import org.example.mieumonserver.domain.ocr.entity.MatchStatus;
+import org.example.mieumonserver.domain.ocr.service.RawIngredientScanService;
 import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
@@ -43,7 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 각 도메인의 공개 Service 메서드로 가져오고, 규칙·근거·영양 임계치는 이 엔진이 평가하는 입력 그
  * 자체라 ingredient 도메인의 Repository에서 직접 배치 조회한다.
  *
- * <p>아이에 대한 입력(프로필·알레르기·영양 임계치)은 {@link ChildContext}로 한 번만 읽는다 —
+ * <p>아이에 대한 입력(프로필·알레르기·보호자 지정 주의 성분·영양 임계치)은 {@link ChildContext}로 한 번만 읽는다 —
  * compare/alternatives가 제품마다 같은 아이를 다시 조회하지 않게 하기 위해서다.
  */
 @Service
@@ -59,7 +69,9 @@ public class AnalysisService {
 
     private final ChildService childService;
     private final ChildAllergyService childAllergyService;
+    private final ChildCautionIngredientService childCautionIngredientService;
     private final ProductService productService;
+    private final RawIngredientScanService rawIngredientScanService;
     private final IngredientRuleRepository ingredientRuleRepository;
     private final AnalysisEvidenceRepository analysisEvidenceRepository;
     private final NutritionThresholdRepository nutritionThresholdRepository;
@@ -67,13 +79,17 @@ public class AnalysisService {
     public AnalysisService(
             ChildService childService,
             ChildAllergyService childAllergyService,
+            ChildCautionIngredientService childCautionIngredientService,
             ProductService productService,
+            RawIngredientScanService rawIngredientScanService,
             IngredientRuleRepository ingredientRuleRepository,
             AnalysisEvidenceRepository analysisEvidenceRepository,
             NutritionThresholdRepository nutritionThresholdRepository) {
         this.childService = childService;
         this.childAllergyService = childAllergyService;
+        this.childCautionIngredientService = childCautionIngredientService;
         this.productService = productService;
+        this.rawIngredientScanService = rawIngredientScanService;
         this.ingredientRuleRepository = ingredientRuleRepository;
         this.analysisEvidenceRepository = analysisEvidenceRepository;
         this.nutritionThresholdRepository = nutritionThresholdRepository;
@@ -83,19 +99,99 @@ public class AnalysisService {
         return evaluate(loadChildContext(userId, childId), productService.getDetail(productId));
     }
 
+    /**
+     * 원재료 촬영 결과를 제품 분석과 같은 규칙으로 판정한다 (기능정의서 v2 §8). 스캔은 본인 것만
+     * 분석할 수 있고({@code getScan}이 소유권을 확인한다), 스캔을 찍을 때 고른 아이와 다른 아이 기준으로도
+     * 분석할 수 있다 — 같은 원재료를 형제 각각의 알레르기로 확인하는 경우다.
+     *
+     * <p>매칭되지 않은 원재료는 버리지 않고 {@code unmatchedTexts}로 돌려주며, 하나라도 있으면
+     * {@code needsReview}다(기획서 v1 §11.1 이슈#5, 알레르기 안전 최우선 원칙). OCR이 원재료를 하나도
+     * 분리하지 못한 스캔(흐릿한 사진 등)도 {@code needsReview}다 — 판정할 원재료가 없다는 건 "안전하다"가
+     * 아니라 "확인하지 못했다"는 뜻이다.
+     */
+    public ScanAnalysisResponse analyzeScan(Long userId, Long childId, Long scanId) {
+        RawIngredientScanResponse scan = rawIngredientScanService.getScan(userId, scanId);
+        ChildContext context = loadChildContext(userId, childId);
+
+        Map<Long, String> ingredientNames = new LinkedHashMap<>();
+        List<String> unmatchedTexts = new ArrayList<>();
+        for (RawIngredientScanItemResponse item : scan.items()) {
+            if (item.matchStatus() == MatchStatus.MATCHED && item.ingredientId() != null) {
+                ingredientNames.putIfAbsent(item.ingredientId(), item.ingredientName());
+            } else {
+                unmatchedTexts.add(item.rawText());
+            }
+        }
+
+        IngredientFindings findings = evaluateIngredients(context, ingredientNames);
+        AgeAnalysisResponse age =
+                new AgeAnalysisResponse(context.child().ageMonths(), null, false, findings.ageFindings());
+        Severity overallGrade = computeOverallGrade(false, findings, List.of());
+
+        return new ScanAnalysisResponse(
+                scan.id(),
+                context.child().name(),
+                overallGrade,
+                !findings.allergyNeedsReview().isEmpty() || !unmatchedTexts.isEmpty() || scan.items().isEmpty(),
+                age,
+                findings.allergyWarnings(),
+                findings.allergyNeedsReview(),
+                findings.cautionFindings(),
+                findings.parentCautionFindings(),
+                unmatchedTexts,
+                AnalysisDisclaimer.SHORT);
+    }
+
     private ChildContext loadChildContext(Long userId, Long childId) {
         ChildResponse child = childService.getChild(userId, childId);
         Map<Long, AllergyStatus> allergies = childAllergyService.getAllergies(userId, childId).stream()
                 .collect(Collectors.toMap(ChildAllergyResponse::ingredientId, ChildAllergyResponse::status));
-        return new ChildContext(child, allergies, () -> nutritionThresholdRepository.findApplicable(child.ageMonths()));
+        Set<Long> parentCautionIngredientIds = childCautionIngredientService.list(userId, childId).stream()
+                .map(ChildCautionIngredientResponse::ingredientId)
+                .collect(Collectors.toSet());
+        return new ChildContext(
+                child,
+                allergies,
+                parentCautionIngredientIds,
+                () -> nutritionThresholdRepository.findApplicable(child.ageMonths()));
     }
 
     private AnalysisResponse evaluate(ChildContext context, ProductDetailResponse product) {
         ChildResponse child = context.child();
-        Map<Long, AllergyStatus> childAllergies = context.allergies();
-
+        // 제품 원재료 표시 순서를 유지해야 finding도 같은 순서로 나온다.
         Map<Long, String> ingredientNames = product.ingredients().stream()
-                .collect(Collectors.toMap(ProductIngredientResponse::ingredientId, ProductIngredientResponse::ingredientName));
+                .collect(Collectors.toMap(
+                        ProductIngredientResponse::ingredientId,
+                        ProductIngredientResponse::ingredientName,
+                        (first, second) -> first,
+                        LinkedHashMap::new));
+
+        IngredientFindings findings = evaluateIngredients(context, ingredientNames);
+        boolean manufacturerWarning =
+                product.recommendedAgeMonth() != null && child.ageMonths() < product.recommendedAgeMonth();
+        AgeAnalysisResponse age = new AgeAnalysisResponse(
+                child.ageMonths(), product.recommendedAgeMonth(), manufacturerWarning, findings.ageFindings());
+        List<NutritionFindingResponse> nutritionFindings = evaluateNutrition(product, context);
+
+        Severity overallGrade = computeOverallGrade(manufacturerWarning, findings, nutritionFindings);
+
+        return new AnalysisResponse(
+                product.name(),
+                child.name(),
+                overallGrade,
+                !findings.allergyNeedsReview().isEmpty(),
+                age,
+                findings.allergyWarnings(),
+                findings.allergyNeedsReview(),
+                findings.cautionFindings(),
+                findings.parentCautionFindings(),
+                nutritionFindings,
+                product.nutrition(),
+                AnalysisDisclaimer.SHORT);
+    }
+
+    /** 원재료 목록만으로 판정하는 부분 — 제품 분석과 스캔 분석이 공유한다. */
+    private IngredientFindings evaluateIngredients(ChildContext context, Map<Long, String> ingredientNames) {
         List<Long> ingredientIds = List.copyOf(ingredientNames.keySet());
         List<IngredientRule> rules =
                 ingredientIds.isEmpty() ? List.of() : ingredientRuleRepository.findAllByIngredient_IdIn(ingredientIds);
@@ -103,26 +199,14 @@ public class AnalysisService {
 
         List<AllergyFindingResponse> allergyWarnings = new ArrayList<>();
         List<AllergyFindingResponse> allergyNeedsReview = new ArrayList<>();
-        evaluateAllergy(rules, childAllergies, ingredientNames, evidencesByRuleId, allergyWarnings, allergyNeedsReview);
+        evaluateAllergy(rules, context.allergies(), ingredientNames, evidencesByRuleId, allergyWarnings, allergyNeedsReview);
 
-        AgeAnalysisResponse age = evaluateAge(rules, child, product, ingredientNames, evidencesByRuleId);
-        List<CautionFindingResponse> cautionFindings = evaluateCaution(rules, ingredientNames, evidencesByRuleId);
-        List<NutritionFindingResponse> nutritionFindings = evaluateNutrition(product, context);
-
-        Severity overallGrade = computeOverallGrade(age, allergyWarnings, cautionFindings, nutritionFindings);
-
-        return new AnalysisResponse(
-                product.name(),
-                child.name(),
-                overallGrade,
-                !allergyNeedsReview.isEmpty(),
-                age,
+        return new IngredientFindings(
+                evaluateAgeRules(rules, context.child(), ingredientNames, evidencesByRuleId),
                 allergyWarnings,
                 allergyNeedsReview,
-                cautionFindings,
-                nutritionFindings,
-                product.nutrition(),
-                AnalysisDisclaimer.SHORT);
+                evaluateCaution(rules, ingredientNames, evidencesByRuleId),
+                evaluateParentCaution(context.parentCautionIngredientIds(), ingredientNames));
     }
 
     /**
@@ -181,6 +265,11 @@ public class AnalysisService {
                         Collectors.mapping(EvidenceResponse::from, Collectors.toList())));
     }
 
+    /**
+     * 판정 기준은 "제품에 든 성분 ∩ 아이가 알레르기(HAS/UNKNOWN)로 등록한 성분"이다. ALLERGY 규칙이 있는
+     * 성분만 보면, 법정 알레르기 유발 성분 밖의 성분(예: 특정 과일)에 보호자가 알레르기를 등록해도 경고가
+     * 누락된다. 규칙은 근거 문서를 붙이는 데만 쓴다 — 규칙이 없으면 근거 없이 경고한다.
+     */
     private void evaluateAllergy(
             List<IngredientRule> rules,
             Map<Long, AllergyStatus> childAllergies,
@@ -188,29 +277,37 @@ public class AnalysisService {
             Map<Long, List<EvidenceResponse>> evidencesByRuleId,
             List<AllergyFindingResponse> warnings,
             List<AllergyFindingResponse> needsReview) {
+        Map<Long, List<EvidenceResponse>> evidencesByIngredientId = new HashMap<>();
         for (IngredientRule rule : rules) {
-            if (rule.getRuleType() != RuleType.ALLERGY) {
+            if (rule.getRuleType() == RuleType.ALLERGY) {
+                evidencesByIngredientId
+                        .computeIfAbsent(rule.getIngredient().getId(), id -> new ArrayList<>())
+                        .addAll(evidencesByRuleId.getOrDefault(rule.getId(), List.of()));
+            }
+        }
+        for (Map.Entry<Long, String> ingredient : ingredientNames.entrySet()) {
+            AllergyStatus status = childAllergies.get(ingredient.getKey());
+            if (status != AllergyStatus.HAS && status != AllergyStatus.UNKNOWN) {
                 continue;
             }
-            Long ingredientId = rule.getIngredient().getId();
-            AllergyStatus status = childAllergies.get(ingredientId);
             AllergyFindingResponse finding = new AllergyFindingResponse(
-                    ingredientId, ingredientNames.get(ingredientId), evidencesByRuleId.getOrDefault(rule.getId(), List.of()));
+                    ingredient.getKey(),
+                    ingredient.getValue(),
+                    evidencesByIngredientId.getOrDefault(ingredient.getKey(), List.of()));
             if (status == AllergyStatus.HAS) {
                 warnings.add(finding);
-            } else if (status == AllergyStatus.UNKNOWN) {
+            } else {
                 needsReview.add(finding);
             }
         }
     }
 
-    private AgeAnalysisResponse evaluateAge(
+    private List<IngredientAgeFindingResponse> evaluateAgeRules(
             List<IngredientRule> rules,
             ChildResponse child,
-            ProductDetailResponse product,
             Map<Long, String> ingredientNames,
             Map<Long, List<EvidenceResponse>> evidencesByRuleId) {
-        List<IngredientAgeFindingResponse> findings = rules.stream()
+        return rules.stream()
                 .filter(rule -> rule.getRuleType() == RuleType.AGE)
                 .filter(rule -> rule.getMinAgeMonth() != null && child.ageMonths() < rule.getMinAgeMonth())
                 .map(rule -> new IngredientAgeFindingResponse(
@@ -220,9 +317,6 @@ public class AnalysisService {
                         rule.getSeverity(),
                         evidencesByRuleId.getOrDefault(rule.getId(), List.of())))
                 .toList();
-        boolean manufacturerWarning =
-                product.recommendedAgeMonth() != null && child.ageMonths() < product.recommendedAgeMonth();
-        return new AgeAnalysisResponse(child.ageMonths(), product.recommendedAgeMonth(), manufacturerWarning, findings);
     }
 
     private List<CautionFindingResponse> evaluateCaution(
@@ -242,6 +336,14 @@ public class AnalysisService {
                 .toList();
     }
 
+    private List<ParentCautionFindingResponse> evaluateParentCaution(
+            Set<Long> parentCautionIngredientIds, Map<Long, String> ingredientNames) {
+        return ingredientNames.entrySet().stream()
+                .filter(ingredient -> parentCautionIngredientIds.contains(ingredient.getKey()))
+                .map(ingredient -> new ParentCautionFindingResponse(ingredient.getKey(), ingredient.getValue()))
+                .toList();
+    }
+
     /**
      * 나트륨/당류는 원재료 목록이 아니라 제품 영양성분 수치로 판정하므로 규칙(IngredientRule)이
      * 아니라 별도의 임계치 테이블을 쓴다. 영양정보가 없는 제품은 평가 대상이 아니다.
@@ -254,24 +356,35 @@ public class AnalysisService {
                 product.nutrition(), context.child().ageMonths(), context.nutritionThresholds());
     }
 
+    /**
+     * 제조사 권장연령 미달과 알레르기(HAS)는 무조건 RED다. 보호자 지정 주의 성분은 근거 문서가 없는
+     * 보호자 판단이라 RED로 올리지 않고 최소 YELLOW로만 반영한다.
+     */
     private Severity computeOverallGrade(
-            AgeAnalysisResponse age,
-            List<AllergyFindingResponse> allergyWarnings,
-            List<CautionFindingResponse> cautionFindings,
-            List<NutritionFindingResponse> nutritionFindings) {
-        if (age.manufacturerWarning() || !allergyWarnings.isEmpty()) {
+            boolean manufacturerWarning, IngredientFindings findings, List<NutritionFindingResponse> nutritionFindings) {
+        if (manufacturerWarning || !findings.allergyWarnings().isEmpty()) {
             return Severity.RED;
         }
         List<Severity> ruleSeverities = new ArrayList<>();
-        age.ingredientFindings().forEach(finding -> ruleSeverities.add(finding.severity()));
-        cautionFindings.forEach(finding -> ruleSeverities.add(finding.severity()));
+        findings.ageFindings().forEach(finding -> ruleSeverities.add(finding.severity()));
+        findings.cautionFindings().forEach(finding -> ruleSeverities.add(finding.severity()));
         nutritionFindings.forEach(finding -> ruleSeverities.add(finding.severity()));
+        if (!findings.parentCautionFindings().isEmpty()) {
+            ruleSeverities.add(Severity.YELLOW);
+        }
 
         if (ruleSeverities.contains(Severity.RED)) {
             return Severity.RED;
         }
         return ruleSeverities.contains(Severity.YELLOW) ? Severity.YELLOW : Severity.GREEN;
     }
+
+    private record IngredientFindings(
+            List<IngredientAgeFindingResponse> ageFindings,
+            List<AllergyFindingResponse> allergyWarnings,
+            List<AllergyFindingResponse> allergyNeedsReview,
+            List<CautionFindingResponse> cautionFindings,
+            List<ParentCautionFindingResponse> parentCautionFindings) {}
 
     /**
      * 한 요청 안에서 아이 기준 입력을 재사용한다. 영양 임계치는 월령으로만 정해져 제품마다 다시
@@ -282,15 +395,18 @@ public class AnalysisService {
 
         private final ChildResponse child;
         private final Map<Long, AllergyStatus> allergies;
+        private final Set<Long> parentCautionIngredientIds;
         private final Supplier<List<NutritionThreshold>> thresholdLoader;
         private List<NutritionThreshold> nutritionThresholds;
 
         private ChildContext(
                 ChildResponse child,
                 Map<Long, AllergyStatus> allergies,
+                Set<Long> parentCautionIngredientIds,
                 Supplier<List<NutritionThreshold>> thresholdLoader) {
             this.child = child;
             this.allergies = allergies;
+            this.parentCautionIngredientIds = parentCautionIngredientIds;
             this.thresholdLoader = thresholdLoader;
         }
 
@@ -300,6 +416,10 @@ public class AnalysisService {
 
         Map<Long, AllergyStatus> allergies() {
             return allergies;
+        }
+
+        Set<Long> parentCautionIngredientIds() {
+            return parentCautionIngredientIds;
         }
 
         List<NutritionThreshold> nutritionThresholds() {

@@ -11,13 +11,17 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
+import org.example.mieumonserver.domain.analysis.dto.response.ScanAnalysisResponse;
 import org.example.mieumonserver.domain.child.dto.response.ChildAllergyResponse;
+import org.example.mieumonserver.domain.child.dto.response.ChildCautionIngredientResponse;
 import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
 import org.example.mieumonserver.domain.child.entity.AllergyStatus;
 import org.example.mieumonserver.domain.child.entity.Gender;
 import org.example.mieumonserver.domain.child.service.ChildAllergyService;
+import org.example.mieumonserver.domain.child.service.ChildCautionIngredientService;
 import org.example.mieumonserver.domain.child.service.ChildService;
 import org.example.mieumonserver.domain.ingredient.entity.AnalysisEvidence;
 import org.example.mieumonserver.domain.ingredient.entity.Ingredient;
@@ -25,12 +29,16 @@ import org.example.mieumonserver.domain.ingredient.entity.IngredientRule;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientType;
 import org.example.mieumonserver.domain.ingredient.entity.Nutrient;
 import org.example.mieumonserver.domain.ingredient.entity.NutritionThreshold;
-import org.example.mieumonserver.domain.ingredient.entity.ThresholdBasis;
 import org.example.mieumonserver.domain.ingredient.entity.RuleType;
 import org.example.mieumonserver.domain.ingredient.entity.Severity;
+import org.example.mieumonserver.domain.ingredient.entity.ThresholdBasis;
 import org.example.mieumonserver.domain.ingredient.repository.AnalysisEvidenceRepository;
 import org.example.mieumonserver.domain.ingredient.repository.IngredientRuleRepository;
 import org.example.mieumonserver.domain.ingredient.repository.NutritionThresholdRepository;
+import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanItemResponse;
+import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanResponse;
+import org.example.mieumonserver.domain.ocr.entity.MatchStatus;
+import org.example.mieumonserver.domain.ocr.service.RawIngredientScanService;
 import org.example.mieumonserver.domain.product.dto.response.NutritionResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductDetailResponse;
 import org.example.mieumonserver.domain.product.dto.response.ProductIngredientResponse;
@@ -55,6 +63,7 @@ class AnalysisServiceTest {
     private static final Long PRODUCT_ID = 100L;
     private static final Long PRODUCT_ID_2 = 200L;
     private static final Long INGREDIENT_ID = 1000L;
+    private static final Long SCAN_ID = 500L;
 
     @Mock
     private ChildService childService;
@@ -63,7 +72,13 @@ class AnalysisServiceTest {
     private ChildAllergyService childAllergyService;
 
     @Mock
+    private ChildCautionIngredientService childCautionIngredientService;
+
+    @Mock
     private ProductService productService;
+
+    @Mock
+    private RawIngredientScanService rawIngredientScanService;
 
     @Mock
     private IngredientRuleRepository ingredientRuleRepository;
@@ -81,7 +96,9 @@ class AnalysisServiceTest {
         analysisService = new AnalysisService(
                 childService,
                 childAllergyService,
+                childCautionIngredientService,
                 productService,
+                rawIngredientScanService,
                 ingredientRuleRepository,
                 analysisEvidenceRepository,
                 nutritionThresholdRepository);
@@ -112,6 +129,127 @@ class AnalysisServiceTest {
         assertThat(response.allergyWarnings()).hasSize(1);
         assertThat(response.allergyWarnings().get(0).ingredientId()).isEqualTo(INGREDIENT_ID);
         assertThat(response.needsReview()).isFalse();
+    }
+
+    /**
+     * 법정 알레르기 유발 성분 밖의 성분(ALLERGY 규칙 없음)에 보호자가 알레르기를 등록한 경우다 —
+     * 규칙 유무와 상관없이 경고해야 한다. 근거 문서는 규칙에서만 오므로 비어 있다.
+     */
+    @Test
+    void ALLERGY_규칙이_없는_성분도_아이가_알레르기로_등록했으면_경고한다() {
+        givenChild(12, List.of(new ChildAllergyResponse(INGREDIENT_ID, "복숭아", AllergyStatus.HAS)));
+        givenProductWithIngredients(null, List.of(), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.RED);
+        assertThat(response.allergyWarnings()).hasSize(1);
+        assertThat(response.allergyWarnings().get(0).ingredientId()).isEqualTo(INGREDIENT_ID);
+        assertThat(response.allergyWarnings().get(0).evidences()).isEmpty();
+    }
+
+    @Test
+    void ALLERGY_규칙이_없는_성분의_UNKNOWN도_확인필요로_표시한다() {
+        givenChild(12, List.of(new ChildAllergyResponse(INGREDIENT_ID, "복숭아", AllergyStatus.UNKNOWN)));
+        givenProductWithIngredients(null, List.of(), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.needsReview()).isTrue();
+        assertThat(response.allergyNeedsReview()).hasSize(1);
+    }
+
+    @Test
+    void 알레르기_NONE이면_규칙이_있어도_경고하지_않는다() {
+        givenChild(12, List.of(new ChildAllergyResponse(INGREDIENT_ID, "우유", AllergyStatus.NONE)));
+        givenProductWithIngredients(null, List.of(allergyRule(1L)), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.GREEN);
+        assertThat(response.allergyWarnings()).isEmpty();
+        assertThat(response.allergyNeedsReview()).isEmpty();
+    }
+
+    @Test
+    void 보호자_지정_주의_성분이_들어있으면_YELLOW이고_목록에_들어간다() {
+        givenChild(12, List.of());
+        givenParentCaution(INGREDIENT_ID);
+        givenProductWithIngredients(null, List.of(), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.YELLOW);
+        assertThat(response.parentCautionFindings()).hasSize(1);
+        assertThat(response.parentCautionFindings().get(0).ingredientId()).isEqualTo(INGREDIENT_ID);
+    }
+
+    @Test
+    void 보호자_지정_주의_성분은_RED를_낮추지_않는다() {
+        givenChild(12, List.of(new ChildAllergyResponse(INGREDIENT_ID, "우유", AllergyStatus.HAS)));
+        givenParentCaution(INGREDIENT_ID);
+        givenProductWithIngredients(null, List.of(allergyRule(1L)), List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.RED);
+    }
+
+    @Test
+    void 스캔_분석은_매칭된_원재료로_판정하고_매칭_실패가_있으면_확인필요다() {
+        givenChild(12, List.of(new ChildAllergyResponse(INGREDIENT_ID, "우유", AllergyStatus.HAS)));
+        givenScan(
+                matchedItem(INGREDIENT_ID, "우유"),
+                unmatchedItem("XX농축액"));
+        when(ingredientRuleRepository.findAllByIngredient_IdIn(List.of(INGREDIENT_ID))).thenReturn(List.of());
+
+        ScanAnalysisResponse response = analysisService.analyzeScan(USER_ID, CHILD_ID, SCAN_ID);
+
+        assertThat(response.scanId()).isEqualTo(SCAN_ID);
+        assertThat(response.overallGrade()).isEqualTo(Severity.RED);
+        assertThat(response.allergyWarnings()).hasSize(1);
+        assertThat(response.unmatchedTexts()).containsExactly("XX농축액");
+        assertThat(response.needsReview()).isTrue();
+        // 스캔에는 제조사 권장연령이 없다.
+        assertThat(response.age().manufacturerWarning()).isFalse();
+        assertThat(response.age().manufacturerRecommendedAgeMonth()).isNull();
+    }
+
+    @Test
+    void 스캔의_원재료가_모두_매칭되고_문제가_없으면_GREEN이고_확인필요가_아니다() {
+        givenChild(12, List.of());
+        givenScan(matchedItem(INGREDIENT_ID, "정제수"));
+        when(ingredientRuleRepository.findAllByIngredient_IdIn(List.of(INGREDIENT_ID))).thenReturn(List.of());
+
+        ScanAnalysisResponse response = analysisService.analyzeScan(USER_ID, CHILD_ID, SCAN_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.GREEN);
+        assertThat(response.needsReview()).isFalse();
+        assertThat(response.unmatchedTexts()).isEmpty();
+    }
+
+    /** 흐릿한 사진처럼 OCR이 원재료를 하나도 분리하지 못한 경우 — "문제 없음"이 아니라 "확인 못 함"이다. */
+    @Test
+    void 원재료가_하나도_분리되지_않은_스캔은_GREEN이어도_확인필요다() {
+        givenChild(12, List.of());
+        givenScan();
+
+        ScanAnalysisResponse response = analysisService.analyzeScan(USER_ID, CHILD_ID, SCAN_ID);
+
+        assertThat(response.needsReview()).isTrue();
+        assertThat(response.unmatchedTexts()).isEmpty();
+    }
+
+    @Test
+    void 매칭된_원재료가_하나도_없는_스캔은_규칙을_조회하지_않고_확인필요다() {
+        givenChild(12, List.of());
+        givenScan(unmatchedItem("판독불가"));
+
+        ScanAnalysisResponse response = analysisService.analyzeScan(USER_ID, CHILD_ID, SCAN_ID);
+
+        assertThat(response.overallGrade()).isEqualTo(Severity.GREEN);
+        assertThat(response.needsReview()).isTrue();
+        verify(ingredientRuleRepository, never()).findAllByIngredient_IdIn(any());
     }
 
     @Test
@@ -362,6 +500,25 @@ class AnalysisServiceTest {
         ChildResponse child = new ChildResponse(CHILD_ID, "아이", LocalDate.now().minusMonths(ageMonths), ageMonths, Gender.MALE);
         when(childService.getChild(USER_ID, CHILD_ID)).thenReturn(child);
         when(childAllergyService.getAllergies(USER_ID, CHILD_ID)).thenReturn(allergies);
+    }
+
+    private void givenParentCaution(Long ingredientId) {
+        when(childCautionIngredientService.list(USER_ID, CHILD_ID))
+                .thenReturn(List.of(new ChildCautionIngredientResponse(1L, ingredientId, "성분", LocalDateTime.now())));
+    }
+
+    private void givenScan(RawIngredientScanItemResponse... items) {
+        when(rawIngredientScanService.getScan(USER_ID, SCAN_ID))
+                .thenReturn(new RawIngredientScanResponse(
+                        SCAN_ID, null, "/uploads/scan.jpg", "원문", List.of(items), LocalDateTime.now()));
+    }
+
+    private RawIngredientScanItemResponse matchedItem(Long ingredientId, String name) {
+        return new RawIngredientScanItemResponse(1L, name, ingredientId, name, MatchStatus.MATCHED, 0);
+    }
+
+    private RawIngredientScanItemResponse unmatchedItem(String rawText) {
+        return new RawIngredientScanItemResponse(2L, rawText, null, null, MatchStatus.UNMATCHED, 1);
     }
 
     private void givenProductWithoutIngredients(Integer recommendedAgeMonth) {

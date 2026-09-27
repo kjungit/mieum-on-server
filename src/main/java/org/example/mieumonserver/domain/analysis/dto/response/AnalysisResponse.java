@@ -13,6 +13,7 @@ public record AnalysisResponse(
         List<AllergyFindingResponse> allergyWarnings,
         List<AllergyFindingResponse> allergyNeedsReview,
         List<CautionFindingResponse> cautionFindings,
+        List<ParentCautionFindingResponse> parentCautionFindings,
         List<NutritionFindingResponse> nutritionFindings,
         NutritionResponse nutrition,
         String disclaimer) {}

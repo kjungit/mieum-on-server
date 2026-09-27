@@ -165,7 +165,7 @@ class ChatQueryServiceTest {
     @Test
     void 개인화_질문은_기존_분석_엔진을_재사용한다() {
         AnalysisResponse analysis = new AnalysisResponse(
-                "제품", "아이", Severity.GREEN, false, new AgeAnalysisResponse(12, null, false, List.of()), List.of(), List.of(), List.of(), List.of(), null, "disclaimer");
+                "제품", "아이", Severity.GREEN, false, new AgeAnalysisResponse(12, null, false, List.of()), List.of(), List.of(), List.of(), List.of(), List.of(), null, "disclaimer");
         when(analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID)).thenReturn(analysis);
         when(chatAnswerCacheRepository.findByQuestionHash(anyString())).thenReturn(Optional.empty());
         when(embeddingClient.embed(anyString())).thenReturn(new float[] {0.1f});
