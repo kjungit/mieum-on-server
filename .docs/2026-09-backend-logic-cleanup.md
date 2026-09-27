@@ -27,7 +27,7 @@ PR 스택을 모두 `dev`에 병합한 뒤 코드 전체를 점검하니 정리�
 |---|---|---|---|
 | #31 | `fix/child-delete-and-oauth-tx` | 버그 2건 + 문서/ERD 동기화 | 머지 |
 | #32 | `refactor/backend-logic-cleanup` | 로직 구조 정리 (API 변화 없음) + 잠복 버그 2건 | 머지 |
-| #33 | `feature/analysis-gaps` | 분석 기능 보완 (스캔 분석 API 등) | 이 문서 작성 시점 진행 중 |
+| #33 | `feature/analysis-gaps` | 분석 기능 보완 (스캔 분석 API 등) | 머지 |
 | — | `feature/user-profile-api` | 회원정보 API, 바코드 없는 제품 중복 확인 | 예정 |
 
 ## PR #31 — 버그 수정 + 문서 동기화
@@ -119,6 +119,12 @@ API는 **추가만** 했다(새 엔드포인트 1개, 응답 필드 추가). 기
 - `AnalysisService`의 원재료 기반 판정(알레르기·연령 규칙·주의 규칙·보호자 주의)을 `evaluateIngredients`로 묶어 제품 분석과 스캔 분석이 함께 쓴다. 스캔은 기존 `RawIngredientScanService.getScan`(소유권 확인 포함)을 그대로 재사용해 ocr 도메인에 새 API를 만들지 않았다.
 - **AI 설명·챗봇 캐시 키 호환**: `AnalysisHasher`에 보호자 주의 성분을 넣되, 비어 있으면 세그먼트를 붙이지 않는다. 그래서 해당 없는 분석 결과는 예전과 같은 해시가 나와 기존 캐시가 그대로 유효하다(기존 정규화 문자열을 고정한 테스트로 검증).
 - 알레르기 판정 기준이 넓어지고 주의 성분이 반영되면서, **같은 제품이라도 종합등급이 예전보다 높게(YELLOW/RED) 나올 수 있다.** 기능정의서가 요구한 동작이다.
+
+코드리뷰 반영:
+- **원재료가 하나도 분리되지 않은 스캔이 "GREEN, 확인 필요 없음"으로 나왔다**(높은 심각도). 흐릿한 사진처럼 OCR이
+  아무것도 못 읽으면 판정할 원재료도, 매칭 실패 원재료도 없어서 안전해 보였다. 항목이 없으면 `needsReview=true`로 바꿨다.
+- **스캔 항목 순서가 라벨 순서와 달라질 수 있었다.** 항목 조회에 정렬이 없어 PostgreSQL이 순서를 보장하지 않았다.
+  `display_order`로 정렬해 조회한다(스캔 조회 API `GET /api/ocr/scans/{id}`도 함께 바로잡힘).
 
 프론트(`../mieum-on-web`) 후속 작업 — 서버는 필드를 추가하기만 해서 기존 화면은 깨지지 않는다:
 - 스캔 분석 화면: `GET /api/analysis/scans/{scanId}?childId=` 연동, `unmatchedTexts`를 "확인 필요"로 노출

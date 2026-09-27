@@ -104,7 +104,7 @@ public class RawIngredientScanService {
 
     public RawIngredientScanResponse getScan(Long userId, Long scanId) {
         RawIngredientScan scan = getOwnedScan(userId, scanId);
-        List<RawIngredientScanItem> items = rawIngredientScanItemRepository.findAllByRawIngredientScan(scan);
+        List<RawIngredientScanItem> items = rawIngredientScanItemRepository.findAllByRawIngredientScanOrderByDisplayOrderAsc(scan);
         return toResponse(scan, items);
     }
 

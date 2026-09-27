@@ -228,6 +228,18 @@ class AnalysisServiceTest {
         assertThat(response.unmatchedTexts()).isEmpty();
     }
 
+    /** 흐릿한 사진처럼 OCR이 원재료를 하나도 분리하지 못한 경우 — "문제 없음"이 아니라 "확인 못 함"이다. */
+    @Test
+    void 원재료가_하나도_분리되지_않은_스캔은_GREEN이어도_확인필요다() {
+        givenChild(12, List.of());
+        givenScan();
+
+        ScanAnalysisResponse response = analysisService.analyzeScan(USER_ID, CHILD_ID, SCAN_ID);
+
+        assertThat(response.needsReview()).isTrue();
+        assertThat(response.unmatchedTexts()).isEmpty();
+    }
+
     @Test
     void 매칭된_원재료가_하나도_없는_스캔은_규칙을_조회하지_않고_확인필요다() {
         givenChild(12, List.of());

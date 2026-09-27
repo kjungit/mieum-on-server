@@ -9,7 +9,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface RawIngredientScanItemRepository extends JpaRepository<RawIngredientScanItem, Long> {
 
-    List<RawIngredientScanItem> findAllByRawIngredientScan(RawIngredientScan rawIngredientScan);
+    /** 라벨에 적힌 순서(display_order)대로 돌려준다 — 정렬 없이 조회하면 DB가 순서를 보장하지 않는다. */
+    List<RawIngredientScanItem> findAllByRawIngredientScanOrderByDisplayOrderAsc(RawIngredientScan rawIngredientScan);
 
     void deleteAllByRawIngredientScanIn(List<RawIngredientScan> scans);
 

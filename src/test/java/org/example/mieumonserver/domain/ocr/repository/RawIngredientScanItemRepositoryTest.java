@@ -44,6 +44,19 @@ class RawIngredientScanItemRepositoryTest {
         assertThat(counts).doesNotContainKey(empty.getId());
     }
 
+    @Test
+    void 스캔_항목은_라벨_순서대로_조회된다() {
+        RawIngredientScan scan = saveScan();
+        saveItem(scan, "세번째", null, 2);
+        saveItem(scan, "첫번째", null, 0);
+        saveItem(scan, "두번째", null, 1);
+
+        List<RawIngredientScanItem> items =
+                rawIngredientScanItemRepository.findAllByRawIngredientScanOrderByDisplayOrderAsc(scan);
+
+        assertThat(items).extracting(RawIngredientScanItem::getRawText).containsExactly("첫번째", "두번째", "세번째");
+    }
+
     private RawIngredientScan saveScan() {
         return rawIngredientScanRepository.save(RawIngredientScan.builder()
                 .userId(1L)

@@ -105,7 +105,9 @@ public class AnalysisService {
      * 분석할 수 있다 — 같은 원재료를 형제 각각의 알레르기로 확인하는 경우다.
      *
      * <p>매칭되지 않은 원재료는 버리지 않고 {@code unmatchedTexts}로 돌려주며, 하나라도 있으면
-     * {@code needsReview}다(기획서 v1 §11.1 이슈#5, 알레르기 안전 최우선 원칙).
+     * {@code needsReview}다(기획서 v1 §11.1 이슈#5, 알레르기 안전 최우선 원칙). OCR이 원재료를 하나도
+     * 분리하지 못한 스캔(흐릿한 사진 등)도 {@code needsReview}다 — 판정할 원재료가 없다는 건 "안전하다"가
+     * 아니라 "확인하지 못했다"는 뜻이다.
      */
     public ScanAnalysisResponse analyzeScan(Long userId, Long childId, Long scanId) {
         RawIngredientScanResponse scan = rawIngredientScanService.getScan(userId, scanId);
@@ -130,7 +132,7 @@ public class AnalysisService {
                 scan.id(),
                 context.child().name(),
                 overallGrade,
-                !findings.allergyNeedsReview().isEmpty() || !unmatchedTexts.isEmpty(),
+                !findings.allergyNeedsReview().isEmpty() || !unmatchedTexts.isEmpty() || scan.items().isEmpty(),
                 age,
                 findings.allergyWarnings(),
                 findings.allergyNeedsReview(),
