@@ -3,9 +3,11 @@ package org.example.mieumonserver.domain.analysis.util;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.example.mieumonserver.domain.analysis.dto.response.NutritionFindingResponse;
 import org.example.mieumonserver.domain.ingredient.entity.Nutrient;
 import org.example.mieumonserver.domain.ingredient.entity.NutritionThreshold;
@@ -66,6 +68,26 @@ public final class NutritionEvaluator {
             findingsByNutrient.merge(threshold.getNutrient(), finding, NutritionEvaluator::moreSevere);
         }
         return List.copyOf(findingsByNutrient.values());
+    }
+
+    /**
+     * 실제로 임계치와 비교한 영양소. finding이 없다는 것만으로는 "기준 이하"인지 "비교할 수 없었다"(값 없음,
+     * 분모 불일치, 열량 0, 월령에 맞는 임계치 없음)인지 알 수 없다 — 화면이 비교 못 한 항목을 "괜찮다"고
+     * 보여주지 않도록 {@link #evaluate}와 같은 적용·측정 규칙으로 따로 알려준다.
+     */
+    public static List<Nutrient> evaluatedNutrients(
+            NutritionResponse nutrition, int ageMonths, List<NutritionThreshold> thresholds) {
+        if (nutrition == null) {
+            return List.of();
+        }
+        Set<Nutrient> evaluated = EnumSet.noneOf(Nutrient.class);
+        for (NutritionThreshold threshold : thresholds) {
+            if (threshold.appliesTo(ageMonths)
+                    && measure(nutrition, threshold.getNutrient(), threshold.getBasis()) != null) {
+                evaluated.add(threshold.getNutrient());
+            }
+        }
+        return List.copyOf(evaluated);
     }
 
     private static NutritionFindingResponse moreSevere(NutritionFindingResponse a, NutritionFindingResponse b) {

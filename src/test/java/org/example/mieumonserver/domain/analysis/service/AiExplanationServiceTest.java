@@ -148,6 +148,7 @@ class AiExplanationServiceTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                List.of(),
                 null,
                 "disclaimer");
     }

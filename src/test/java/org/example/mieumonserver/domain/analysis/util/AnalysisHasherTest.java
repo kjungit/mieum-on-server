@@ -99,6 +99,7 @@ class AnalysisHasherTest {
                 cautionFindings,
                 List.of(),
                 List.of(),
+                List.of(),
                 null,
                 "disclaimer");
     }
@@ -115,6 +116,7 @@ class AnalysisHasherTest {
                 base.cautionFindings(),
                 parentCautions,
                 base.nutritionFindings(),
+                base.evaluatedNutrients(),
                 base.nutrition(),
                 base.disclaimer());
     }

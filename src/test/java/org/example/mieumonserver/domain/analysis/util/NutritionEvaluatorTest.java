@@ -153,6 +153,51 @@ class NutritionEvaluatorTest {
         assertThat(findings.getFirst().nutrient()).isEqualTo(Nutrient.SUGAR);
     }
 
+    /**
+     * finding이 없다는 것만으로는 "기준 이하"와 "비교 못 함"을 구분할 수 없다 — 화면이 비교 못 한 항목을
+     * "괜찮다"고 보여주지 않도록 실제로 비교한 영양소를 따로 돌려준다.
+     */
+    @Test
+    void 기준_이하여도_비교했으면_평가한_영양소에_들어간다() {
+        NutritionResponse nutrition = per100g(60, BigDecimal.valueOf(10), null);
+
+        assertThat(NutritionEvaluator.evaluatedNutrients(nutrition, AGE_12_MONTHS, List.of(sodiumPer100g(50))))
+                .containsExactly(Nutrient.SODIUM);
+    }
+
+    @Test
+    void 분모가_다르면_평가한_영양소에_들어가지_않는다() {
+        NutritionResponse perTotal = new NutritionResponse(
+                NutritionBasis.PER_TOTAL, null, null, null, null, null, BigDecimal.valueOf(10), BigDecimal.valueOf(90), "g");
+
+        assertThat(NutritionEvaluator.evaluatedNutrients(perTotal, AGE_12_MONTHS, List.of(sodiumPer100g(50))))
+                .isEmpty();
+    }
+
+    @Test
+    void 값이_없거나_열량이_0이면_평가한_영양소에_들어가지_않는다() {
+        NutritionThreshold sugarPerKcal = threshold(Nutrient.SUGAR, ThresholdBasis.PER_100KCAL, 0, 36, 3.75);
+
+        assertThat(NutritionEvaluator.evaluatedNutrients(
+                        per100g(60, BigDecimal.valueOf(10), null), AGE_12_MONTHS, List.of(sugarPerKcal)))
+                .isEmpty();
+        assertThat(NutritionEvaluator.evaluatedNutrients(
+                        per100g(0, null, BigDecimal.ONE), AGE_12_MONTHS, List.of(sugarPerKcal)))
+                .isEmpty();
+    }
+
+    @Test
+    void 월령에_맞는_임계치가_없으면_평가한_영양소에_들어가지_않는다() {
+        NutritionResponse nutrition = per100g(60, BigDecimal.valueOf(10), null);
+
+        assertThat(NutritionEvaluator.evaluatedNutrients(nutrition, 40, List.of(sodiumPer100g(50)))).isEmpty();
+    }
+
+    @Test
+    void 영양정보가_없으면_평가한_영양소도_없다() {
+        assertThat(NutritionEvaluator.evaluatedNutrients(null, AGE_12_MONTHS, List.of(sodiumPer100g(50)))).isEmpty();
+    }
+
     private NutritionResponse per100g(Integer calories, BigDecimal sodium, BigDecimal sugar) {
         return new NutritionResponse(NutritionBasis.PER_100G, calories, null, sugar, null, null, sodium, null, null);
     }

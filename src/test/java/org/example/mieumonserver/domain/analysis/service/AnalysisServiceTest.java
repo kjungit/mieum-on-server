@@ -473,6 +473,20 @@ class AnalysisServiceTest {
 
         assertThat(response.nutritionFindings()).isEmpty();
         assertThat(response.overallGrade()).isEqualTo(Severity.GREEN);
+        // finding이 없어도 비교는 했다 — 화면이 "기준 이하"라고 말할 수 있는 근거다.
+        assertThat(response.evaluatedNutrients()).containsExactly(Nutrient.SODIUM);
+    }
+
+    @Test
+    void 비교할_수_있는_임계치가_없으면_평가한_영양소가_비어_있다() {
+        givenChild(12, List.of());
+        givenProductWithNutrition(per100g(60, BigDecimal.valueOf(50)));
+        when(nutritionThresholdRepository.findApplicable(12)).thenReturn(List.of());
+
+        AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
+
+        assertThat(response.nutritionFindings()).isEmpty();
+        assertThat(response.evaluatedNutrients()).isEmpty();
     }
 
     @Test
@@ -483,6 +497,7 @@ class AnalysisServiceTest {
         AnalysisResponse response = analysisService.analyze(USER_ID, CHILD_ID, PRODUCT_ID);
 
         assertThat(response.nutritionFindings()).isEmpty();
+        assertThat(response.evaluatedNutrients()).isEmpty();
         verify(nutritionThresholdRepository, never()).findApplicable(anyInt());
     }
 
