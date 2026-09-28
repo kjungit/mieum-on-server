@@ -29,6 +29,7 @@ import org.example.mieumonserver.domain.child.service.ChildAllergyService;
 import org.example.mieumonserver.domain.child.service.ChildCautionIngredientService;
 import org.example.mieumonserver.domain.child.service.ChildService;
 import org.example.mieumonserver.domain.ingredient.entity.IngredientRule;
+import org.example.mieumonserver.domain.ingredient.entity.Nutrient;
 import org.example.mieumonserver.domain.ingredient.entity.NutritionThreshold;
 import org.example.mieumonserver.domain.ingredient.entity.RuleType;
 import org.example.mieumonserver.domain.ingredient.entity.Severity;
@@ -172,6 +173,10 @@ public class AnalysisService {
         AgeAnalysisResponse age = new AgeAnalysisResponse(
                 child.ageMonths(), product.recommendedAgeMonth(), manufacturerWarning, findings.ageFindings());
         List<NutritionFindingResponse> nutritionFindings = evaluateNutrition(product, context);
+        List<Nutrient> evaluatedNutrients = product.nutrition() == null
+                ? List.of()
+                : NutritionEvaluator.evaluatedNutrients(
+                        product.nutrition(), child.ageMonths(), context.nutritionThresholds());
 
         Severity overallGrade = computeOverallGrade(manufacturerWarning, findings, nutritionFindings);
 
@@ -186,6 +191,7 @@ public class AnalysisService {
                 findings.cautionFindings(),
                 findings.parentCautionFindings(),
                 nutritionFindings,
+                evaluatedNutrients,
                 product.nutrition(),
                 AnalysisDisclaimer.SHORT);
     }
