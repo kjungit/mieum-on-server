@@ -38,42 +38,38 @@ mieum-on-server/
 
 각 도메인 디렉토리의 `CLAUDE.md`에는 해당 도메인이 다루는 ERD 테이블, 확정된 기획 결정 사항, 아직 미정인 부분이 정리되어 있다. 해당 디렉토리에서 작업할 때는 그 내용을 먼저 확인한다.
 
-프론트엔드 프로젝트는 별도의 Git repository이며 `mieum-on-server`와 같은 상위 디렉터리에 위치한다.
+프론트엔드는 **두 개의** 별도 Git repository이며 `mieum-on-server`와 같은 상위 디렉터리에 있다.
 
 ```text
 mieum-on/
-├── mieum-on-server/    ← 현재 레포지토리 (Backend)
-└── mieum-on-app/       ← Frontend 레포지토리
+├── mieum-on-server/    ← 현재 레포지토리 (Backend, Spring Boot)
+├── mieum-on-app/       ← 네이티브 앱 셸 (Expo / React Native)
+└── mieum-on-web/       ← 기능 화면 (Next.js, 앱 안의 WebView에 뜬다)
 ```
 
-현재 위치가 `mieum-on-server`인 경우:
+| 저장소 | 역할 | 호출하는 서버 API |
+|---|---|---|
+| `mieum-on-app` | 로그인·회원가입 화면, 토큰 저장(SecureStore)·재발급, WebView 셸, 카메라 | `/api/auth/*`(가입·로그인·재발급·로그아웃) |
+| `mieum-on-web` | 제품 검색·상세·분석, 비교, 원재료 촬영(업로드), 아이 관리, 마이페이지 | 그 밖의 거의 모든 API |
 
-```bash
-cd ..
-```
-
-를 실행하면 `mieum-on-app`에 접근할 수 있다.
-
-프론트엔드 코드나 API 연동 상태를 확인해야 하는 경우 `../mieum-on-app`을 참고한다.
+두 프론트는 **브릿지 메시지**로 통신한다. 앱이 WebView에 access 토큰을 주입하고, 웹이 401을 받으면 앱에 알려 재발급받는 식이다.
 
 **중요:**
 
-- `mieum-on-server`와 `mieum-on-app`은 서로 다른 Git repository이다.
-- 서버 작업은 기본적으로 `mieum-on-server`에서 수행한다.
-- 프론트엔드 코드를 수정해야 하는 경우 `../mieum-on-app`으로 이동해서 작업한다.
-- 서버 repository에서 프론트엔드 파일을 새로 생성하거나 복사하지 않는다.
-- 프론트엔드와 백엔드의 API 계약을 변경할 경우 양쪽 코드를 확인한다.
+- 세 저장소는 서로 다른 Git repository다. 변경 사항은 각각 독립적으로 관리하고, 각자 feature 브랜치에서 `dev`로 PR을 올린다.
+- 서버 작업은 기본적으로 `mieum-on-server`에서 한다. 서버 repository에서 프론트엔드 파일을 새로 만들거나 복사하지 않는다.
+- API 계약을 바꾸거나 새 API를 추가하면, **그 API를 실제로 호출하는 저장소**를 확인한다. `/api/auth/*`는 `../mieum-on-app/src/lib/api/auth.ts`, 나머지는 `../mieum-on-web/src/lib/api/*`다.
+- **브릿지 계약**: 앱 `src/lib/native-message.ts`와 웹 `src/types/bridge.ts`는 같은 메시지 계약이다. 한쪽을 바꾸면 양쪽을 함께 바꾸고, 옛 버전과 섞여도 깨지지 않게 한다(모르는 메시지 타입은 무시되도록). 예: `TOKEN_REFRESH`, `TOKEN_REFRESH_FAILED`, `SESSION_UPDATED`.
+- **프론트 저장소 작업 수칙**: 프론트 저장소에는 커밋하지 않은 작업이 있을 수 있다. 그 폴더에서 브랜치를 바꾸거나 stash하지 말고, `origin/dev` 기준 `git worktree`를 따로 만들어 작업한다. 검증은 앱이 `tsc --noEmit`·`eslint src`, 웹이 여기에 `next build`를 더한다(두 저장소 모두 CI가 없다). 웹의 `next build`(Turbopack)는 symlink로 연결한 `node_modules`를 거부하므로, worktree 안에서 `pnpm install --frozen-lockfile`로 설치한다.
 
 ## Architecture (아키텍처)
 
 백엔드와 프론트엔드를 분리한 구조이다.
 
 ```text
-mieum-on-server/
-└── Backend
-
-../mieum-on-app/
-└── Frontend
+mieum-on-server/   Backend (REST API)
+../mieum-on-app/   Frontend — 네이티브 셸 (인증·토큰·WebView)
+../mieum-on-web/   Frontend — 기능 화면 (WebView 콘텐츠)
 ```
 
 ### Backend
@@ -85,9 +81,9 @@ mieum-on-server/
 
 ### Frontend
 
-프론트엔드는 별도 repository인 `../mieum-on-app`에서 관리한다.
+프론트엔드는 별도 repository인 `../mieum-on-app`(네이티브 셸)과 `../mieum-on-web`(기능 화면)에서 관리한다.
 
-프론트엔드의 구현이나 API 사용 방식을 확인해야 할 경우 해당 repository를 직접 확인한다.
+프론트엔드의 구현이나 API 사용 방식을 확인해야 할 경우, 위 표를 보고 해당 repository를 직접 확인한다.
 
 ## Development Rules (개발 규칙)
 
@@ -223,7 +219,7 @@ Claude는 코드를 수정하기 전에 다음 순서로 작업한다.
 
 1. 현재 프로젝트 구조 확인
 2. 관련 클래스 및 기존 구현 확인
-3. 필요한 경우 `../mieum-on-app`의 관련 프론트 코드 확인
+3. 필요한 경우 관련 프론트 코드 확인 (인증은 `../mieum-on-app`, 그 밖의 화면은 `../mieum-on-web`)
 4. 기존 API/DB/인증 구조 확인
 5. 변경 범위를 최소화하여 구현
 6. 테스트 및 빌드 실행
@@ -240,7 +236,7 @@ API 구현
        ↓
 API Request / Response 확인
        ↓
-../mieum-on-app 확인
+그 API를 호출하는 프론트 확인 (../mieum-on-app 또는 ../mieum-on-web)
        ↓
 프론트엔드 사용 방식 확인
        ↓
@@ -248,28 +244,16 @@ API Request / Response 확인
 ```
 
 프론트엔드 구현을 추측하지 않는다.
-프론트엔드 동작을 알아야 하는 경우 반드시:
-
-```bash
-cd ../mieum-on-app
-```
-
-으로 이동하여 실제 코드를 확인한다.
+프론트엔드 동작을 알아야 하는 경우 반드시 `../mieum-on-app` 또는 `../mieum-on-web`의 실제 코드를 확인한다.
 
 ## Important Context (중요 컨텍스트)
 이 프로젝트는 프론트엔드와 백엔드가 별도의 Git repository로 관리된다.
 
 ```text
 mieum-on-server  → Backend
-mieum-on-app     → Frontend
+mieum-on-app     → Frontend (네이티브 셸)
+mieum-on-web     → Frontend (기능 화면)
 ```
 
-따라서 Claude가 현재 서버 repository에서 작업할 때 프론트엔드가 보이지 않는다고 해서 프론트엔드 코드가 없는 것으로 판단하지 않는다.
-필요한 경우:
-
-```bash
-cd ../mieum-on-app
-```
-
-으로 이동하여 프론트엔드 코드를 확인한다.
-두 repository의 변경 사항은 각각 독립적으로 관리한다.
+따라서 Claude가 현재 서버 repository에서 작업할 때 프론트엔드가 보이지 않는다고 해서 프론트엔드 코드가 없는 것으로 판단하지 않는다. 특히 **화면 대부분은 `mieum-on-app`이 아니라 `mieum-on-web`에 있다.**
+세 repository의 변경 사항은 각각 독립적으로 관리한다.
