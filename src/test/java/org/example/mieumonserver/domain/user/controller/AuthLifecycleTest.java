@@ -33,17 +33,14 @@ class AuthLifecycleTest {
 
     private MockMvcTester mvcTester;
 
+    private Number userId;
+
     @BeforeEach
     void setUp() throws Exception {
         mvcTester = create(mockMvc);
-        mvcTester
-                .post()
-                .uri("/api/auth/signup")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + EMAIL + "\",\"password\":\"" + PASSWORD + "\",\"nickname\":\"보호자\"}")
-                .exchange()
-                .assertThat()
-                .hasStatus(HttpStatus.CREATED);
+        MvcTestResult result = signUp();
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        userId = JsonPath.read(result.getResponse().getContentAsString(), "$.data.id");
     }
 
     private MvcTestResult login() {
@@ -107,10 +104,16 @@ class AuthLifecycleTest {
         assertThat(reissue("not-a-real-token")).hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
-    @Test
-    void 탈퇴하면_다시_로그인할_수_없다() throws Exception {
-        String accessToken = read(login(), "$.data.accessToken");
+    private MvcTestResult signUp() {
+        return mvcTester
+                .post()
+                .uri("/api/auth/signup")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + EMAIL + "\",\"password\":\"" + PASSWORD + "\",\"nickname\":\"보호자\"}")
+                .exchange();
+    }
 
+    private void withdraw(String accessToken) {
         mvcTester
                 .delete()
                 .uri("/api/users/me")
@@ -118,8 +121,26 @@ class AuthLifecycleTest {
                 .exchange()
                 .assertThat()
                 .hasStatus(HttpStatus.NO_CONTENT);
+    }
 
-        assertThat(login()).hasStatus(HttpStatus.FORBIDDEN);
+    /** 탈퇴하면 이메일이 비식별화돼 그 이메일로 된 계정 자체가 없다(기획서 v1 §11.1 이슈#13). */
+    @Test
+    void 탈퇴하면_다시_로그인할_수_없다() throws Exception {
+        withdraw(read(login(), "$.data.accessToken"));
+
+        assertThat(login()).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void 탈퇴한_이메일로_바로_다시_가입할_수_있다() throws Exception {
+        withdraw(read(login(), "$.data.accessToken"));
+
+        MvcTestResult result = signUp();
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        Number newUserId = JsonPath.read(result.getResponse().getContentAsString(), "$.data.id");
+        assertThat(newUserId.longValue()).isNotEqualTo(userId.longValue());
+        assertThat(login()).hasStatus(HttpStatus.OK);
     }
 
     @Test

@@ -13,6 +13,7 @@ import org.example.mieumonserver.domain.user.dto.request.SignUpRequest;
 import org.example.mieumonserver.domain.user.dto.response.SignUpResponse;
 import org.example.mieumonserver.domain.user.dto.response.TokenResponse;
 import org.example.mieumonserver.domain.user.entity.User;
+import org.example.mieumonserver.domain.user.entity.UserStatus;
 import org.example.mieumonserver.domain.user.repository.RefreshTokenRepository;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
 import org.example.mieumonserver.global.exception.BusinessException;
@@ -132,10 +133,14 @@ class AuthServiceTest {
                 .isEqualTo(ErrorCode.INVALID_CREDENTIALS);
     }
 
+    /**
+     * 탈퇴하면 이메일·비밀번호가 비식별화돼 원래 이메일로는 찾을 수조차 없다. 그래도 비식별화되지 않은
+     * 탈퇴 계정(수동 DB 작업 등)이 남아 있을 수 있어 로그인 경로의 상태 확인을 유지한다.
+     */
     @Test
-    void 탈퇴한_계정은_비밀번호가_맞아도_로그인에_실패한다() {
+    void 비식별화되지_않은_탈퇴_계정도_비밀번호가_맞아도_로그인에_실패한다() {
         User user = activeUser(1L, "withdrawn@mieumon.com", "encoded-password");
-        user.withdraw();
+        ReflectionTestUtils.setField(user, "status", UserStatus.WITHDRAWN);
         LoginRequest request = new LoginRequest("withdrawn@mieumon.com", "raw-password");
         when(userRepository.findByEmail(request.email())).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(request.password(), user.getPassword())).thenReturn(true);
