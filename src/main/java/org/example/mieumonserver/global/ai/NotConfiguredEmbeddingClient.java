@@ -15,6 +15,6 @@ public class NotConfiguredEmbeddingClient implements EmbeddingClient {
 
     @Override
     public float[] embed(String text) {
-        throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "임베딩 연동이 아직 설정되지 않았습니다.");
+        throw new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, "임베딩 연동이 아직 설정되지 않았습니다.");
     }
 }

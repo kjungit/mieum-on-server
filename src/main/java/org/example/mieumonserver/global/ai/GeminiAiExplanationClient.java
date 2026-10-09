@@ -52,11 +52,11 @@ public class GeminiAiExplanationClient implements AiExplanationClient {
                     .body(GenerateResponse.class);
             String text = GeminiContents.firstText(response);
             if (text == null) {
-                throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "AI 설명 응답이 비어 있습니다.");
+                throw new BusinessException(ErrorCode.EXTERNAL_API_ERROR, "AI 설명 응답이 비어 있습니다.");
             }
             return text;
         } catch (RestClientException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "AI 설명 생성에 실패했습니다.", e);
+            throw BusinessException.externalApiFailure("AI 설명 생성에 실패했습니다.", e);
         }
     }
 

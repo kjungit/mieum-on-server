@@ -16,6 +16,6 @@ public class NotConfiguredAiExplanationClient implements AiExplanationClient {
 
     @Override
     public String explain(AiExplanationPrompt prompt) {
-        throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "AI 설명 생성 연동이 아직 설정되지 않았습니다.");
+        throw new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, "AI 설명 생성 연동이 아직 설정되지 않았습니다.");
     }
 }

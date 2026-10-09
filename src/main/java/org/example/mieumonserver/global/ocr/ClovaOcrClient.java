@@ -69,7 +69,7 @@ public class ClovaOcrClient implements OcrClient {
                     .retrieve()
                     .body(OcrResponse.class);
         } catch (RestClientException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "OCR 텍스트 추출에 실패했습니다.", e);
+            throw BusinessException.externalApiFailure("OCR 텍스트 추출에 실패했습니다.", e);
         }
         return extractText(response);
     }
@@ -100,11 +100,11 @@ public class ClovaOcrClient implements OcrClient {
      */
     private String extractText(OcrResponse response) {
         if (response == null || response.images() == null || response.images().isEmpty()) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "OCR 응답이 비어 있습니다.");
+            throw new BusinessException(ErrorCode.EXTERNAL_API_ERROR, "OCR 응답이 비어 있습니다.");
         }
         OcrImageResult image = response.images().get(0);
         if (!INFER_RESULT_SUCCESS.equals(image.inferResult())) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "OCR 텍스트 추출에 실패했습니다.");
+            throw new BusinessException(ErrorCode.EXTERNAL_API_ERROR, "OCR 텍스트 추출에 실패했습니다.");
         }
         if (image.fields() == null || image.fields().isEmpty()) {
             return "";

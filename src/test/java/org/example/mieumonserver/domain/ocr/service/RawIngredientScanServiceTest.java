@@ -112,7 +112,7 @@ class RawIngredientScanServiceTest {
     void OCR이_실패하면_이미지를_업로드하지_않는다() {
         MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "data".getBytes());
         when(ocrClient.extractText(image))
-                .thenThrow(new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "OCR 실패"));
+                .thenThrow(new BusinessException(ErrorCode.EXTERNAL_API_ERROR, "OCR 실패"));
 
         assertThatThrownBy(() -> rawIngredientScanService.create(USER_ID, null, image))
                 .isInstanceOf(BusinessException.class);

@@ -17,6 +17,6 @@ public class NotConfiguredOcrClient implements OcrClient {
 
     @Override
     public String extractText(MultipartFile file) {
-        throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "OCR 연동이 아직 설정되지 않았습니다.");
+        throw new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, "OCR 연동이 아직 설정되지 않았습니다.");
     }
 }

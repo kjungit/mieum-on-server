@@ -1,6 +1,8 @@
 package org.example.mieumonserver.global.exception;
 
 import lombok.Getter;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 
 @Getter
 public class BusinessException extends RuntimeException {
@@ -25,5 +27,16 @@ public class BusinessException extends RuntimeException {
     public BusinessException(ErrorCode errorCode, String message, Throwable cause) {
         super(message, cause);
         this.errorCode = errorCode;
+    }
+
+    /**
+     * 외부 API 호출 예외를 응답 코드로 옮긴다. 응답 자체를 못 받았으면({@link ResourceAccessException} —
+     * 연결 실패·타임아웃) 잠시 뒤 나아질 수 있는 503, 외부가 오류로 응답했거나 응답을 해석하지 못했으면 502다.
+     */
+    public static BusinessException externalApiFailure(String message, RestClientException cause) {
+        ErrorCode errorCode = cause instanceof ResourceAccessException
+                ? ErrorCode.EXTERNAL_API_UNAVAILABLE
+                : ErrorCode.EXTERNAL_API_ERROR;
+        return new BusinessException(errorCode, message, cause);
     }
 }

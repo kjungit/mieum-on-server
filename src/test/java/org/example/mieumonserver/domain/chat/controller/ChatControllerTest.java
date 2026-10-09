@@ -75,7 +75,7 @@ class ChatControllerTest {
     }
 
     @Test
-    void 지식_질문은_AI_벤더가_연동되지_않아_500이다() {
+    void 지식_질문은_AI_벤더가_연동되지_않아_503이다() {
         // ai.vendor가 설정되지 않은 테스트 환경에서는 NotConfiguredEmbeddingClient가 대신 등록되어
         // 실제 임베딩/LLM 호출 없이 여기서 막힌다 — 벤더 연동 전까지는 의도된 동작이다.
         mvcTester
@@ -88,7 +88,7 @@ class ChatControllerTest {
                         """)
                 .exchange()
                 .assertThat()
-                .hasStatus(500);
+                .hasStatus(503);
     }
 
     @Test

@@ -5,12 +5,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Optional;
 import org.example.mieumonserver.global.exception.BusinessException;
+import org.example.mieumonserver.global.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -173,7 +176,10 @@ class PortalFoodQrClientTest {
                         """,
                         MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> client.findByBarcode("8801045121086")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> client.findByBarcode("8801045121086"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.EXTERNAL_API_ERROR);
     }
 
     @Test
@@ -183,6 +189,19 @@ class PortalFoodQrClientTest {
         assertThatThrownBy(() -> client.findByBarcode("8801045121086"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("푸드QR 조회에 실패했습니다.")
-                .hasCauseInstanceOf(RestClientException.class);
+                .hasCauseInstanceOf(RestClientException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.EXTERNAL_API_ERROR);
+    }
+
+    @Test
+    void 연결하지_못하면_503으로_던진다() {
+        server.expect(requestTo(containsString("/qr1001/F001")))
+                .andRespond(withException(new IOException("Connection refused")));
+
+        assertThatThrownBy(() -> client.findByBarcode("8801045121086"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.EXTERNAL_API_UNAVAILABLE);
     }
 }
