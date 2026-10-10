@@ -325,7 +325,8 @@ class ProductControllerTest {
                 List.of(),
                 List.of(new FoodQrNutrient("열량", BigDecimal.valueOf(100), "kcal")),
                 BigDecimal.valueOf(90),
-                "g");
+                "g",
+                null);
         when(foodQrClient.findByBarcode(any())).thenReturn(Optional.of(data));
 
         mvcTester

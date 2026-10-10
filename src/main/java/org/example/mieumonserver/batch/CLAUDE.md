@@ -11,8 +11,9 @@
 |---|---|---|
 | `ExpiredRefreshTokenCleanupJob` | 매일 04:10 KST | 만료된 `refresh_tokens` 행 삭제 |
 | `WithdrawnUserPurgeJob` | 매일 04:30 KST | 보관기간이 지난 탈퇴 회원의 개인정보 물리 삭제 |
+| `FoodQrCatalogSyncJob` | 매일 05:00 KST | 푸드QR 목록을 자체 DB와 맞춤(새 제품·바뀐 제품만 상세 조회). `foodqr.vendor=portal`일 때만 등록 |
 
-주기는 `app.batch.*-cron`으로, 보관기간은 `app.data-retention.withdrawn-user-days`로 바꾼다.
+주기는 `app.batch.*-cron`으로, 보관기간은 `app.data-retention.withdrawn-user-days`로, 푸드QR 동기화의 실행당 상세 조회 상한은 `app.foodqr-sync.max-products-per-run`으로 바꾼다.
 
 ## 규칙
 

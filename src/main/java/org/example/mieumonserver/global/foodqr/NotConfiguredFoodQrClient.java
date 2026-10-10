@@ -1,5 +1,6 @@
 package org.example.mieumonserver.global.foodqr;
 
+import java.util.List;
 import java.util.Optional;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
@@ -12,6 +13,15 @@ public class NotConfiguredFoodQrClient implements FoodQrClient {
 
     @Override
     public Optional<FoodQrProduct> findByBarcode(String barcode) {
-        throw new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, "푸드QR 연동이 아직 설정되지 않았습니다.");
+        throw notConfigured();
+    }
+
+    @Override
+    public List<FoodQrCatalogItem> listCatalog() {
+        throw notConfigured();
+    }
+
+    private BusinessException notConfigured() {
+        return new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, "푸드QR 연동이 아직 설정되지 않았습니다.");
     }
 }

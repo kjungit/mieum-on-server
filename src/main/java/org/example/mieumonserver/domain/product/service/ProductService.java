@@ -58,7 +58,7 @@ public class ProductService {
     @Transactional
     public ProductSummaryResponse create(ProductCreateRequest request) {
         // 빈 문자열 바코드를 실제 바코드로 저장하면 두 번째 "바코드 없는" 제품부터 바코드 중복으로 막힌다.
-        String barcode = blankToNull(request.barcode());
+        String barcode = Product.normalizeBarcode(request.barcode());
         if (barcode != null && productRepository.existsByBarcode(barcode)) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "이미 등록된 바코드입니다.");
         }
@@ -90,8 +90,9 @@ public class ProductService {
      * Repository가 자기 트랜잭션으로 처리하고, 응답 변환은 지연 로딩 없는 기본 컬럼만 쓴다.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<ProductSummaryResponse> list(String keyword, String barcode, String category) {
-        if (barcode != null && !barcode.isBlank()) {
+    public List<ProductSummaryResponse> list(String keyword, String rawBarcode, String category) {
+        String barcode = Product.normalizeBarcode(rawBarcode);
+        if (barcode != null) {
             // 자체 DB에 없으면 푸드QR API로 조회 후 캐싱한다 — 실패해도 예외를 올리지 않고
             // 기존 동작(빈 리스트)으로 폴백한다 (FoodQrImportService 참고).
             return productRepository
@@ -152,7 +153,7 @@ public class ProductService {
     @Transactional
     public ProductSummaryResponse update(Long productId, ProductUpdateRequest request) {
         Product product = getProduct(productId);
-        String barcode = blankToNull(request.barcode());
+        String barcode = Product.normalizeBarcode(request.barcode());
         if (barcode != null
                 && !barcode.equals(product.getBarcode())
                 && productRepository.existsByBarcode(barcode)) {

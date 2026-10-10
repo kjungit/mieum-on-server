@@ -11,6 +11,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
@@ -203,5 +205,57 @@ class PortalFoodQrClientTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.EXTERNAL_API_UNAVAILABLE);
+    }
+
+    @Test
+    void 카탈로그는_전체_건수를_다_받을_때까지_페이지를_넘긴다() {
+        StringBuilder firstPage = new StringBuilder();
+        for (int i = 0; i < 100; i++) {
+            firstPage.append(i == 0 ? "" : ",")
+                    .append("{\"brcdNo\":\"0880000000%04d\",\"prdctNm\":\"제품%d\",\"bzentyNm\":\"제조사\",".formatted(i, i))
+                    .append("\"foodTypeCdNm\":\"과자\",\"lastMdfcnDt\":20251217}");
+        }
+        server.expect(requestTo(containsString("/qr1001/F001")))
+                .andExpect(queryParam("pageNo", "1"))
+                .andExpect(queryParam("numOfRows", "100"))
+                .andRespond(withSuccess(
+                        """
+                        {"response":{"header":{"resultCode":"0000","resultMsg":"OK"},
+                         "body":{"items":{"item":[%s]},"numOfRows":100,"pageNo":1,"totalCount":101}}}
+                        """.formatted(firstPage),
+                        MediaType.APPLICATION_JSON));
+        // 마지막 페이지는 1건이라 배열이 아니라 객체로 온다.
+        server.expect(requestTo(containsString("/qr1001/F001")))
+                .andExpect(queryParam("pageNo", "2"))
+                .andRespond(withSuccess(
+                        """
+                        {"response":{"header":{"resultCode":"0000","resultMsg":"OK"},
+                         "body":{"items":{"item":{"brcdNo":"08801045121086","prdctNm":"오늘밥상 파채양념",
+                          "bzentyNm":"주식회사 오뚜기","foodTypeCdNm":"소스","lastMdfcnDt":20261008}},
+                          "numOfRows":100,"pageNo":2,"totalCount":101}}}
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        List<FoodQrCatalogItem> catalog = client.listCatalog();
+
+        assertThat(catalog).hasSize(101);
+        assertThat(catalog.get(100))
+                .isEqualTo(new FoodQrCatalogItem(
+                        "08801045121086", "오늘밥상 파채양념", "주식회사 오뚜기", "소스", LocalDate.of(2026, 10, 8)));
+        server.verify();
+    }
+
+    @Test
+    void 카탈로그가_비어_있으면_한_번만_호출한다() {
+        server.expect(requestTo(containsString("/qr1001/F001")))
+                .andRespond(withSuccess(
+                        """
+                        {"response":{"header":{"resultCode":"0000","resultMsg":"OK"},
+                         "body":{"items":"","numOfRows":100,"pageNo":1,"totalCount":0}}}
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(client.listCatalog()).isEmpty();
+        server.verify();
     }
 }

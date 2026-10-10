@@ -30,6 +30,10 @@ app:
   batch:
     # 인스턴스를 2대 이상 띄우면 배치가 중복 실행된다 — 그때는 한 대만 true로 둔다.
     enabled: ${APP_BATCH_ENABLED:true}
+  foodqr-sync:
+    # 푸드QR 카탈로그 동기화가 한 번에 상세를 받는 제품 수(제품당 4번 호출). 첫 적재(2,500건 안팎)는
+    # 이 수만큼씩 여러 날에 나눠 끝난다. 포털 호출 한도에 맞춰 조정한다.
+    max-products-per-run: ${APP_FOODQR_SYNC_MAX_PRODUCTS:500}
   data-retention:
     # 탈퇴 후 개인정보 보관 일수. 기획서 v1 §11.1 이슈#2는 1년으로 정했지만 최종 기간은
     # 법률 검토(이슈#6) 후 재확인 대상이라 설정값으로 뺐다.

@@ -1,5 +1,6 @@
 package org.example.mieumonserver.global.foodqr;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -15,4 +16,11 @@ public interface FoodQrClient {
      * {@link org.example.mieumonserver.global.exception.BusinessException}을 던진다.
      */
     Optional<FoodQrProduct> findByBarcode(String barcode);
+
+    /**
+     * 등록된 제품 목록 전체를 기본정보만으로 받는다. 제품명 검색용 카탈로그 동기화에 쓴다 — 푸드QR은
+     * 제품명이 정확히 같을 때만 찾아줘서 부분 검색을 하려면 목록을 자체 DB에 넣어둬야 한다
+     * (기획서 v1 §11.1 이슈#14).
+     */
+    List<FoodQrCatalogItem> listCatalog();
 }

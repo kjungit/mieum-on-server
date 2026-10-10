@@ -113,6 +113,7 @@ erDiagram
         varchar image_url
         varchar source "SELF/MFDS_API — (신규) 데이터 출처 구분 필요"
         varchar external_id "(신규) 식약처 API 원본 ID, 재조회용"
+        date external_modified_on "(신규, V16) 푸드QR 최종 수정일, 카탈로그 동기화용"
         int recommended_age_month "nullable, 제조사 표기 권장연령"
         timestamp created_at
         timestamp updated_at

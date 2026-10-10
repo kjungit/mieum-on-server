@@ -7,6 +7,7 @@ import org.example.mieumonserver.domain.product.entity.ProductIngredient;
 import org.example.mieumonserver.domain.product.repository.NutritionRepository;
 import org.example.mieumonserver.domain.product.repository.ProductIngredientRepository;
 import org.example.mieumonserver.domain.product.repository.ProductRepository;
+import org.example.mieumonserver.global.foodqr.FoodQrProduct;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,5 +44,26 @@ public class FoodQrProductWriter {
             nutritionRepository.save(nutrition);
         }
         return saved;
+    }
+
+    /**
+     * 이미 저장된 제품을 푸드QR에서 다시 받은 내용으로 바꾼다. 원재료·영양정보는 고치는 대신 지우고 새로
+     * 넣는다 — 푸드QR이 준 목록이 통째로 정답이다. {@code ingredients}/{@code nutrition}은 {@code productId}
+     * 제품을 가리키도록 만들어 넘긴다.
+     */
+    @Transactional
+    public void refresh(
+            Long productId, FoodQrProduct data, List<ProductIngredient> ingredients, Nutrition nutrition) {
+        Product product = productRepository
+                .findById(productId)
+                .orElseThrow(() -> new IllegalStateException("갱신할 제품이 없습니다: productId=" + productId));
+        product.refreshFromFoodQr(
+                data.name(), data.manufacturer(), data.category(), data.externalId(), data.lastModifiedOn());
+        productIngredientRepository.deleteAllByProductId(productId);
+        nutritionRepository.deleteByProductId(productId);
+        productIngredientRepository.saveAll(ingredients);
+        if (nutrition != null) {
+            nutritionRepository.save(nutrition);
+        }
     }
 }

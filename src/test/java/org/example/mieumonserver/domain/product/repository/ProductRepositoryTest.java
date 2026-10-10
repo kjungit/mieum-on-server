@@ -48,6 +48,15 @@ class ProductRepositoryTest {
         assertThat(productRepository.search(null, "Snack")).hasSize(1);
     }
 
+    /** 카테고리를 비운 키워드 검색이 PostgreSQL에서 {@code lower(bytea)}로 실패하던 경우다(CI가 PostgreSQL로 돌린다). */
+    @Test
+    void 키워드만으로_제품명_일부를_검색한다() {
+        productRepository.save(productOf("오늘밥상 파채양념", "소스"));
+
+        assertThat(productRepository.search("파채", null)).hasSize(1);
+        assertThat(productRepository.search(null, null)).hasSize(1);
+    }
+
     @Test
     void 이름_제조사_중복은_바코드_없는_제품끼리만_보고_자기_자신은_제외한다() {
         Product noBarcode = productRepository.save(productOf("쌀과자", "과자"));
