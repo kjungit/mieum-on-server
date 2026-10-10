@@ -21,6 +21,9 @@ import org.example.mieumonserver.global.common.BaseEntity;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseEntity {
 
+    public static final String WITHDRAWN_EMAIL_PREFIX = "withdrawn:";
+    public static final String WITHDRAWN_NICKNAME = "탈퇴회원";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")
@@ -64,9 +67,17 @@ public class User extends BaseEntity {
         this.nickname = nickname;
     }
 
+    /**
+     * 탈퇴하는 순간 이메일·닉네임·비밀번호를 비식별화한다 — 행은 보관기간 동안 남지만, 같은 이메일로
+     * 바로 다시 가입할 수 있어야 한다(기획서 v1 §11.1 이슈#13). 대체 이메일에는 {@code @}가 없어
+     * 회원가입 검증({@code @Email})을 통과할 수 없으므로 실제 이메일과 UNIQUE 충돌이 나지 않는다.
+     */
     public void withdraw() {
         this.status = UserStatus.WITHDRAWN;
         this.withdrawnAt = LocalDateTime.now();
+        this.email = WITHDRAWN_EMAIL_PREFIX + this.id;
+        this.nickname = WITHDRAWN_NICKNAME;
+        this.password = null;
     }
 
     public boolean isWithdrawn() {

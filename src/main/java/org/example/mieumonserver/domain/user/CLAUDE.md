@@ -10,7 +10,8 @@
 
 ## 결정된 사항 (`.docs/mieum_on_기획서_v1.md` §11.1)
 
-- **탈퇴 처리 (이슈#2)**: 물리 삭제 금지. 탈퇴 시 `status = WITHDRAWN`, `withdrawn_at`만 기록하는 소프트 삭제. 연관된 `CHILDREN`/`CHILD_ALLERGIES`/`INTAKE_RECORDS` 등은 보관기간(기본 365일, `app.data-retention.withdrawn-user-days`) 경과 후 배치로 파기한다 — 파기 배치는 이 도메인이 아니라 최상위 `batch` 패키지(`WithdrawnUserPurgeJob`)가 여러 도메인을 순회하며 처리한다. 보관기간을 설정값으로 뺀 이유는 기획서가 최종 기간을 법률 검토 대상으로 남겨뒀기 때문이다.
+- **탈퇴 처리 (이슈#2)**: 물리 삭제 금지. 탈퇴 시 `status = WITHDRAWN`, `withdrawn_at`을 기록하는 소프트 삭제(행은 남기되 이메일 등은 바로 비식별화 — 이슈#13). 연관된 `CHILDREN`/`CHILD_ALLERGIES`/`INTAKE_RECORDS` 등은 보관기간(기본 365일, `app.data-retention.withdrawn-user-days`) 경과 후 배치로 파기한다 — 파기 배치는 이 도메인이 아니라 최상위 `batch` 패키지(`WithdrawnUserPurgeJob`)가 여러 도메인을 순회하며 처리한다. 보관기간을 설정값으로 뺀 이유는 기획서가 최종 기간을 법률 검토 대상으로 남겨뒀기 때문이다.
+- **탈퇴 즉시 비식별화·재가입 허용 (이슈#13)**: 탈퇴하는 순간 `email`을 `withdrawn:{id}`로, `nickname`을 `탈퇴회원`으로 바꾸고 `password`를 지우며(`User.withdraw()`), `USER_OAUTH_ACCOUNTS`를 지운다(`UserService.withdraw()`). 그래서 같은 이메일·소셜 계정으로 바로 다시 가입할 수 있고, 새 계정은 이전 기록과 이어지지 않는다. 대체 이메일에는 `@`가 없어 회원가입 검증(`@Email`)을 통과할 수 없으므로 실제 이메일과 UNIQUE 충돌이 나지 않는다. 이 결정 전에 탈퇴한 계정은 `V15`가 같은 상태로 맞췄다.
 - **만료 refresh 토큰**: 로그아웃하지 않은 사용자의 토큰은 만료돼도 남아 `REFRESH_TOKENS`가 계속 커진다. `batch`의 `ExpiredRefreshTokenCleanupJob`이 주기적으로 지운다.
 - **소셜 로그인 계정 통합 (이슈#1, 구현됨)**: `OAuthLoginService`가 담당. provider가 이메일 인증됨을 보장하면(`OAuthUserInfo.emailVerified`) 기존 `USERS.email`과 같은 사람에 자동 연결(`USER_OAUTH_ACCOUNTS`에 row 추가), 없으면 신규 생성. 이메일 인증이 안 됐는데 같은 이메일의 기존 계정이 있으면 계정 탈취 방지를 위해 자동 연결하지 않고 거절한다(`DUPLICATE_EMAIL`).
 - **웹뷰 기반 OAuth 흐름**: 프론트가 웹뷰로 provider 로그인 페이지를 띄우는 구조라, 서버는 Authorization Code 흐름 + 최종 딥링크 리다이렉트로 응답한다. JWT를 리다이렉트 URL에 직접 싣지 않고(웹뷰 네비게이션 히스토리에 남는 위험 회피), `global/oauth/OneTimeCodeStore`로 발급한 일회용 교환코드만 담아 앱이 `POST /api/auth/oauth/exchange`로 실제 토큰을 받는다. 자세한 흐름은 `AuthController`/`OAuthLoginService` 주석 참고.
@@ -29,7 +30,7 @@
 | GET | `/api/users/me` | 필요 | 내 정보(`hasPassword`, 연동된 소셜 provider 포함). 비밀번호 해시는 내려주지 않는다 |
 | PATCH | `/api/users/me` | 필요 | 닉네임 변경 |
 | PATCH | `/api/users/me/password` | 필요 | 현재 비밀번호 확인 후 변경. 해당 사용자의 refresh 토큰을 전부 폐기하고 **이 기기에는 새 토큰을 발급**해 돌려준다. 소셜 전용 계정은 `PASSWORD_NOT_SET`(400) |
-| DELETE | `/api/users/me` | 필요 | 소프트 삭제 + 해당 사용자의 refresh 토큰 전부 폐기 |
+| DELETE | `/api/users/me` | 필요 | 소프트 삭제 + 이메일·닉네임·비밀번호 비식별화 + 해당 사용자의 refresh 토큰과 소셜 연동 전부 삭제 |
 
 - `/api/users/me*`는 탈퇴한 계정이면 `WITHDRAWN_USER`(403)다 — 탈퇴해도 이미 나간 access 토큰은 만료까지 유효하기 때문이다.
 - **현재 비밀번호 불일치는 401이 아니라 400(`INVALID_CURRENT_PASSWORD`, U007)이다.** 웹 클라이언트(`mieum-on-web/src/lib/api.ts`)는 401을 세션 만료로 보고 강제 로그아웃시킨다. 인증된 사용자의 입력 오류에 401을 쓰지 않는다.

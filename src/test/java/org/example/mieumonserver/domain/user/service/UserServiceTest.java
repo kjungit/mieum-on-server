@@ -95,6 +95,43 @@ class UserServiceTest {
     }
 
     @Test
+    void 탈퇴하면_이메일_닉네임_비밀번호를_비식별화한다() {
+        User user = userOf("encoded");
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+        userService.withdraw(USER_ID);
+
+        assertThat(user.isWithdrawn()).isTrue();
+        assertThat(user.getWithdrawnAt()).isNotNull();
+        assertThat(user.getEmail()).isEqualTo("withdrawn:" + USER_ID);
+        assertThat(user.getNickname()).isEqualTo("탈퇴회원");
+        assertThat(user.getPassword()).isNull();
+    }
+
+    /** 소셜 연동이 남아 있으면 같은 소셜 계정으로 다시 로그인할 때 탈퇴한 계정이 찾아져 재가입이 막힌다. */
+    @Test
+    void 탈퇴하면_refresh_토큰과_소셜_연동을_지운다() {
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(userOf(null)));
+
+        userService.withdraw(USER_ID);
+
+        verify(refreshTokenRepository).deleteAllByUserId(USER_ID);
+        verify(userOauthAccountRepository).deleteAllByUserId(USER_ID);
+    }
+
+    @Test
+    void 이미_탈퇴한_계정은_다시_탈퇴할_수_없다() {
+        User user = userOf("encoded");
+        user.withdraw();
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> userService.withdraw(USER_ID))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.WITHDRAWN_USER);
+    }
+
+    @Test
     void 닉네임을_바꿀_수_있다() {
         User user = userOf("encoded");
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));

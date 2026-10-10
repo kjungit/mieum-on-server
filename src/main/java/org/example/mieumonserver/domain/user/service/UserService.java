@@ -80,6 +80,9 @@ public class UserService {
      *
      * <p>탈퇴 즉시 세션을 끊기 위해 발급해둔 refresh 토큰을 전부 지운다. 이미 나간 access
      * 토큰은 만료까지 유효하지만, 로그인 경로에서 WITHDRAWN을 막고 있어 재발급되지 않는다.
+     *
+     * <p>소셜 연동도 바로 끊는다 — 남겨두면 같은 소셜 계정으로 다시 로그인할 때 탈퇴한 계정이 찾아져
+     * 재가입이 막힌다(이슈#13).
      */
     @Transactional
     public void withdraw(Long userId) {
@@ -89,6 +92,7 @@ public class UserService {
         }
         user.withdraw();
         refreshTokenRepository.deleteAllByUserId(userId);
+        userOauthAccountRepository.deleteAllByUserId(userId);
     }
 
     /**
