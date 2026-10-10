@@ -15,6 +15,6 @@ class NotConfiguredFoodQrClientTest {
         assertThatThrownBy(() -> client.findByBarcode("8801234567890"))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
-                .isEqualTo(ErrorCode.INTERNAL_SERVER_ERROR);
+                .isEqualTo(ErrorCode.EXTERNAL_API_UNAVAILABLE);
     }
 }

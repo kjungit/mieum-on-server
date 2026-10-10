@@ -18,6 +18,6 @@ class NotConfiguredAiExplanationClientTest {
         assertThatThrownBy(() -> client.explain(prompt))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
-                .isEqualTo(ErrorCode.INTERNAL_SERVER_ERROR);
+                .isEqualTo(ErrorCode.EXTERNAL_API_UNAVAILABLE);
     }
 }

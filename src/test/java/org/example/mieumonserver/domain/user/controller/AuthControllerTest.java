@@ -8,6 +8,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
 
 import org.example.mieumonserver.domain.user.repository.UserRepository;
+import org.example.mieumonserver.global.exception.BusinessException;
+import org.example.mieumonserver.global.exception.ErrorCode;
 import org.example.mieumonserver.global.oauth.OAuth2Client;
 import org.example.mieumonserver.global.oauth.OAuthUserInfo;
 import org.junit.jupiter.api.BeforeEach;
@@ -133,6 +135,23 @@ class AuthControllerTest {
     @Test
     void 지원하지_않는_provider로_인가_URL을_요청하면_400이다() {
         mvcTester.get().uri("/api/auth/oauth/naver/authorize-url").exchange().assertThat().hasStatus(400);
+    }
+
+    /** 외부 연동을 쓸 수 없으면 500이 아니라 503(E002)이다 — 클라이언트가 "잠시 후 다시 시도"를 안내한다. */
+    @Test
+    void 소셜_로그인_연동을_쓸_수_없으면_503이다() {
+        when(kakaoClient.buildAuthorizationUrl(any(), any()))
+                .thenThrow(new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, "카카오 로그인 연동이 아직 설정되지 않았습니다."));
+
+        var result = mvcTester.get().uri("/api/auth/oauth/kakao/authorize-url").exchange();
+
+        result.assertThat().hasStatus(503);
+        result.assertThat().bodyJson().extractingPath("$.code").isEqualTo("E002");
+        // 벤더 쪽 사정은 응답에 싣지 않고 화면에 그대로 띄울 수 있는 안내만 준다.
+        result.assertThat()
+                .bodyJson()
+                .extractingPath("$.message")
+                .isEqualTo(ErrorCode.EXTERNAL_API_UNAVAILABLE.getMessage());
     }
 
     @Test

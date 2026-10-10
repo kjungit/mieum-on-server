@@ -13,7 +13,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException e) {
-        log.warn("BusinessException: {}", e.getMessage());
+        // 5xx(외부 연동 실패 등)는 원인 예외의 스택트레이스까지 남겨야 장애 원인을 찾을 수 있다.
+        if (e.getErrorCode().getStatus().is5xxServerError()) {
+            log.warn("BusinessException: {}", e.getMessage(), e);
+        } else {
+            log.warn("BusinessException: {}", e.getMessage());
+        }
         ErrorResponse response = ErrorResponse.of(e);
         return ResponseEntity.status(e.getErrorCode().getStatus()).body(response);
     }

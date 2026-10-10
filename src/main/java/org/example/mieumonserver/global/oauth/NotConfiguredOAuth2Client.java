@@ -28,6 +28,6 @@ public class NotConfiguredOAuth2Client implements OAuth2Client {
 
     private BusinessException notConfigured() {
         return new BusinessException(
-                ErrorCode.INTERNAL_SERVER_ERROR, providerDisplayName + " 로그인 연동이 아직 설정되지 않았습니다.");
+                ErrorCode.EXTERNAL_API_UNAVAILABLE, providerDisplayName + " 로그인 연동이 아직 설정되지 않았습니다.");
     }
 }

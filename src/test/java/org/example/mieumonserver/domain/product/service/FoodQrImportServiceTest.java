@@ -133,7 +133,7 @@ class FoodQrImportServiceTest {
     @Test
     void 외부_API_호출이_실패하면_예외_없이_빈값을_반환한다() {
         when(foodQrClient.findByBarcode("1111111111111"))
-                .thenThrow(new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "푸드QR 조회에 실패했습니다."));
+                .thenThrow(new BusinessException(ErrorCode.EXTERNAL_API_ERROR, "푸드QR 조회에 실패했습니다."));
 
         Optional<ProductSummaryResponse> result = foodQrImportService.importByBarcode("1111111111111");
 

@@ -47,7 +47,7 @@ public class GeminiEmbeddingClient implements EmbeddingClient {
                     .retrieve()
                     .body(EmbedResponse.class);
             if (response == null || response.embedding() == null || response.embedding().values() == null) {
-                throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "임베딩 응답이 비어 있습니다.");
+                throw new BusinessException(ErrorCode.EXTERNAL_API_ERROR, "임베딩 응답이 비어 있습니다.");
             }
             List<Float> values = response.embedding().values();
             float[] embedding = new float[values.size()];
@@ -56,7 +56,7 @@ public class GeminiEmbeddingClient implements EmbeddingClient {
             }
             return embedding;
         } catch (RestClientException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "임베딩 생성에 실패했습니다.", e);
+            throw BusinessException.externalApiFailure("임베딩 생성에 실패했습니다.", e);
         }
     }
 

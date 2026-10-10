@@ -48,14 +48,14 @@ public class GeminiChatCompletionClient implements ChatCompletionClient {
                     .body(GenerateResponse.class);
             return extractText(response);
         } catch (RestClientException e) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "챗봇 답변 생성에 실패했습니다.", e);
+            throw BusinessException.externalApiFailure("챗봇 답변 생성에 실패했습니다.", e);
         }
     }
 
     private String extractText(GenerateResponse response) {
         String text = GeminiContents.firstText(response);
         if (text == null) {
-            throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "챗봇 응답이 비어 있습니다.");
+            throw new BusinessException(ErrorCode.EXTERNAL_API_ERROR, "챗봇 응답이 비어 있습니다.");
         }
         return text;
     }

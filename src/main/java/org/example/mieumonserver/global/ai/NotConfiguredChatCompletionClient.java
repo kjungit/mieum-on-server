@@ -11,6 +11,6 @@ public class NotConfiguredChatCompletionClient implements ChatCompletionClient {
 
     @Override
     public String answer(ChatPrompt prompt) {
-        throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "챗봇 답변 생성 연동이 아직 설정되지 않았습니다.");
+        throw new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, "챗봇 답변 생성 연동이 아직 설정되지 않았습니다.");
     }
 }

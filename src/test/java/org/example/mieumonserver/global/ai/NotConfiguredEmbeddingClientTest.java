@@ -15,6 +15,6 @@ class NotConfiguredEmbeddingClientTest {
         assertThatThrownBy(() -> client.embed("텍스트"))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
-                .isEqualTo(ErrorCode.INTERNAL_SERVER_ERROR);
+                .isEqualTo(ErrorCode.EXTERNAL_API_UNAVAILABLE);
     }
 }
