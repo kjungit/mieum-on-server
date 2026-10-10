@@ -8,8 +8,11 @@ import org.example.mieumonserver.domain.activity.entity.Favorite;
 import org.example.mieumonserver.domain.activity.repository.FavoriteRepository;
 import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
 import org.example.mieumonserver.domain.product.service.ProductService;
+import org.example.mieumonserver.global.common.SliceResponse;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,15 +47,24 @@ public class FavoriteService {
         favoriteRepository.delete(favorite);
     }
 
-    public List<FavoriteResponse> list(Long userId) {
-        List<Favorite> favorites = favoriteRepository.findAllByUserIdOrderByCreatedAtDesc(userId);
+    public SliceResponse<FavoriteResponse> list(Long userId, int page, int size) {
+        Slice<Favorite> favorites = favoriteRepository.findByUserId(
+                userId, SliceResponse.pageable(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
         Map<Long, ProductSummaryResponse> productsById =
                 productService.getSummaries(favorites.stream().map(Favorite::getProductId).toList()).stream()
                         .collect(Collectors.toMap(ProductSummaryResponse::id, product -> product));
-        return favorites.stream()
-                .map(favorite -> new FavoriteResponse(
-                        favorite.getId(), productsById.get(favorite.getProductId()), favorite.getCreatedAt()))
-                .toList();
+        return SliceResponse.from(
+                favorites,
+                favorite -> new FavoriteResponse(
+                        favorite.getId(), productsById.get(favorite.getProductId()), favorite.getCreatedAt()));
+    }
+
+    /**
+     * 즐겨찾기한 제품 ID 전체. 화면이 "이 제품을 즐겨찾기했는지"를 표시할 때 쓴다 — 목록 API는 페이지로 나뉘어
+     * 첫 페이지 밖의 제품을 알 수 없다. ID만이라 즐겨찾기가 많아도 가볍다.
+     */
+    public List<Long> listProductIds(Long userId) {
+        return favoriteRepository.findProductIdsByUserId(userId);
     }
 
     private ProductSummaryResponse getProductSummary(Long productId) {

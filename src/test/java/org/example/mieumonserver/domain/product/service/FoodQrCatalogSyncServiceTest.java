@@ -99,7 +99,7 @@ class FoodQrCatalogSyncServiceTest {
         assertThat(saved.getExternalModifiedOn()).isEqualTo(NEW);
         assertThat(productIngredientRepository.findAllByProduct(saved)).hasSize(2);
         assertThat(nutritionRepository.findById(saved.getId())).isPresent();
-        assertThat(productService.list("파채", null, null))
+        assertThat(productService.list("파채", null, null, 0, 20).items())
                 .extracting(ProductSummaryResponse::name)
                 .contains("오늘밥상 파채양념");
     }

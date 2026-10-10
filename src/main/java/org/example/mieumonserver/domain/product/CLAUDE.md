@@ -27,7 +27,7 @@
 
 | Method | Path | 비고 |
 |---|---|---|
-| GET | `/api/products` | `keyword`·`barcode`·`category` 모두 선택. 바코드는 제품을 하나로 특정하므로 우선하고, 나머지 둘은 함께 걸 수 있다 |
+| GET | `/api/products` | `keyword`·`barcode`·`category` 모두 선택. 바코드는 제품을 하나로 특정하므로 우선하고, 나머지 둘은 함께 걸 수 있다. 응답은 `{items, hasNext}`(`page`·`size`, 이름순). 바코드 검색은 페이지를 나누지 않는다 |
 | GET | `/api/products/categories` | 카테고리와 그 안의 제품 수 (기능정의서 v2 §2 "카테고리 조회") |
 
 - `category`는 코드가 아니라 자유 문자열이다(`PRODUCTS.category`). 별도 카테고리 마스터 테이블이 없으므로 목록은 실제 등록된 제품에서 `GROUP BY`로 만든다 — 제품이 하나도 없는 카테고리는 애초에 존재하지 않는다.

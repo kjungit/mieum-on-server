@@ -97,7 +97,7 @@ class WithdrawnUserPurgeJobTest {
 
         assertThat(userRepository.findById(userId)).isEmpty();
         assertThat(childRepository.findAllByUserId(userId)).isEmpty();
-        assertThat(favoriteRepository.findAllByUserIdOrderByCreatedAtDesc(userId)).isEmpty();
+        assertThat(favoriteRepository.findProductIdsByUserId(userId)).isEmpty();
         assertThat(recentViewRepository.findTop20ByUserIdOrderByViewedAtDesc(userId))
                 .isEmpty();
         assertThat(rawIngredientScanRepository.findAllByUserId(userId)).isEmpty();
@@ -156,7 +156,7 @@ class WithdrawnUserPurgeJobTest {
         assertThat(userRepository.findById(expiredUserId)).isEmpty();
         assertThat(userRepository.findById(other.getId())).isPresent();
         assertThat(childRepository.findById(otherChild.getId())).isPresent();
-        assertThat(favoriteRepository.findAllByUserIdOrderByCreatedAtDesc(other.getId()))
+        assertThat(favoriteRepository.findProductIdsByUserId(other.getId()))
                 .hasSize(1);
     }
 

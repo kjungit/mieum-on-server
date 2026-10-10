@@ -3,6 +3,7 @@ package org.example.mieumonserver.domain.ocr.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -28,6 +29,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -168,11 +171,12 @@ class RawIngredientScanServiceTest {
     void 내_스캔_목록에서_매칭_미매칭_개수를_센다() {
         RawIngredientScan scan = scanOf(1L, USER_ID);
         RawIngredientScan emptyScan = scanOf(2L, USER_ID);
-        when(rawIngredientScanRepository.findAllByUserId(USER_ID)).thenReturn(List.of(scan, emptyScan));
+        when(rawIngredientScanRepository.findByUserId(eq(USER_ID), any(Pageable.class)))
+                .thenAnswer(invocation -> new SliceImpl<>(List.of(scan, emptyScan), invocation.getArgument(1), false));
         when(rawIngredientScanItemRepository.countByScans(List.of(scan, emptyScan)))
                 .thenReturn(List.of(countOf(1L, 2, 1)));
 
-        var summaries = rawIngredientScanService.getMyScans(USER_ID);
+        var summaries = rawIngredientScanService.getMyScans(USER_ID, 0, 20).items();
 
         assertThat(summaries).hasSize(2);
         assertThat(summaries.get(0).matchedCount()).isEqualTo(1);
@@ -184,9 +188,10 @@ class RawIngredientScanServiceTest {
 
     @Test
     void 스캔이_없으면_집계_쿼리를_날리지_않는다() {
-        when(rawIngredientScanRepository.findAllByUserId(USER_ID)).thenReturn(List.of());
+        when(rawIngredientScanRepository.findByUserId(eq(USER_ID), any(Pageable.class)))
+                .thenAnswer(invocation -> new SliceImpl<>(List.of(), invocation.getArgument(1), false));
 
-        assertThat(rawIngredientScanService.getMyScans(USER_ID)).isEmpty();
+        assertThat(rawIngredientScanService.getMyScans(USER_ID, 0, 20).items()).isEmpty();
         verify(rawIngredientScanItemRepository, never()).countByScans(any());
     }
 

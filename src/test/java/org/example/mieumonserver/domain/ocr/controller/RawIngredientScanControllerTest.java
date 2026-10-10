@@ -153,7 +153,7 @@ class RawIngredientScanControllerTest {
                 .assertThat()
                 .hasStatus(200)
                 .bodyJson()
-                .extractingPath("$.data.length()")
+                .extractingPath("$.data.items.length()")
                 .isEqualTo(1);
 
         User otherUser = userRepository.save(

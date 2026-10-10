@@ -3,6 +3,8 @@ package org.example.mieumonserver.domain.activity.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -12,13 +14,17 @@ import org.example.mieumonserver.domain.activity.entity.Favorite;
 import org.example.mieumonserver.domain.activity.repository.FavoriteRepository;
 import org.example.mieumonserver.domain.product.dto.response.ProductSummaryResponse;
 import org.example.mieumonserver.domain.product.service.ProductService;
+import org.example.mieumonserver.global.common.SliceResponse;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -99,13 +105,36 @@ class FavoriteServiceTest {
     void 즐겨찾기_목록을_제품_정보와_함께_조회한다() {
         Favorite favorite = Favorite.builder().userId(USER_ID).productId(PRODUCT_ID).build();
         ReflectionTestUtils.setField(favorite, "id", 100L);
-        when(favoriteRepository.findAllByUserIdOrderByCreatedAtDesc(USER_ID)).thenReturn(List.of(favorite));
+        when(favoriteRepository.findByUserId(eq(USER_ID), any(Pageable.class)))
+                .thenAnswer(invocation -> new SliceImpl<>(List.of(favorite), invocation.getArgument(1), true));
         when(productService.getSummaries(List.of(PRODUCT_ID))).thenReturn(List.of(productSummary()));
 
-        List<FavoriteResponse> responses = favoriteService.list(USER_ID);
+        SliceResponse<FavoriteResponse> responses = favoriteService.list(USER_ID, 0, 20);
 
-        assertThat(responses).hasSize(1);
-        assertThat(responses.get(0).product().name()).isEqualTo("아기 과자");
+        assertThat(responses.items()).hasSize(1);
+        assertThat(responses.items().get(0).product().name()).isEqualTo("아기 과자");
+        assertThat(responses.hasNext()).isTrue();
+    }
+
+    @Test
+    void 즐겨찾기는_최근에_추가한_것부터_준다() {
+        when(favoriteRepository.findByUserId(eq(USER_ID), any(Pageable.class)))
+                .thenAnswer(invocation -> new SliceImpl<>(List.of(), invocation.getArgument(1), false));
+
+        favoriteService.list(USER_ID, 2, 10);
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(favoriteRepository).findByUserId(eq(USER_ID), pageable.capture());
+        assertThat(pageable.getValue().getPageNumber()).isEqualTo(2);
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
+        assertThat(pageable.getValue().getSort().getOrderFor("createdAt").isDescending()).isTrue();
+    }
+
+    @Test
+    void 즐겨찾기한_제품_ID는_페이지_없이_전부_준다() {
+        when(favoriteRepository.findProductIdsByUserId(USER_ID)).thenReturn(List.of(1L, 2L));
+
+        assertThat(favoriteService.listProductIds(USER_ID)).containsExactly(1L, 2L);
     }
 
     private ProductSummaryResponse productSummary() {

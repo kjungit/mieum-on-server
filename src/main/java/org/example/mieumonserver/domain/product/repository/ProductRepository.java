@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import org.example.mieumonserver.domain.product.entity.Product;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -39,7 +40,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             + "  LOWER(p.manufacturer) LIKE LOWER(CONCAT('%', CAST(:keyword AS String), '%')) OR "
             + "  LOWER(p.brand) LIKE LOWER(CONCAT('%', CAST(:keyword AS String), '%'))) "
             + "AND (CAST(:category AS String) IS NULL OR LOWER(p.category) = LOWER(CAST(:category AS String)))")
-    List<Product> search(@Param("keyword") String keyword, @Param("category") String category);
+    Slice<Product> search(
+            @Param("keyword") String keyword, @Param("category") String category, Pageable pageable);
 
     /**
      * 카테고리가 비어 있는 제품은 목록에 넣지 않는다 — 푸드QR로 임포트한 제품은 카테고리가
