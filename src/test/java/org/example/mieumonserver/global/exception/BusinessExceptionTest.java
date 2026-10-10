@@ -38,4 +38,12 @@ class BusinessExceptionTest {
 
         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EXTERNAL_API_ERROR);
     }
+
+    @Test
+    void 연동_미설정은_503이다() {
+        BusinessException e = BusinessException.notConfigured("OCR");
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EXTERNAL_API_UNAVAILABLE);
+        assertThat(e).hasMessage("OCR 연동이 아직 설정되지 않았습니다.");
+    }
 }
