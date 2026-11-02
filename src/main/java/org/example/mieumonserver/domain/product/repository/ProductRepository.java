@@ -25,13 +25,16 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * keyword와 category 둘 다 선택이다. null이면 그 조건을 걸지 않으므로 keyword만 넘기면
      * 기존 검색과 동일하게 동작한다. category도 keyword처럼 대소문자를 가리지 않는다 —
      * 같은 요청 안에서 한쪽만 대소문자를 가리면 사용자가 이해하기 어렵다.
+     *
+     * <p>category를 CAST하지 않으면 null일 때 PostgreSQL 드라이버가 타입을 bytea로 보내
+     * {@code lower(bytea)}가 없다는 오류로 실패한다(키워드만으로 검색하면 500). H2는 이 문제가 없다.
      */
     @Query("SELECT p FROM Product p WHERE "
             + "(:keyword IS NULL OR "
             + "  LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%')) OR "
             + "  LOWER(p.manufacturer) LIKE LOWER(CONCAT('%', :keyword, '%')) OR "
             + "  LOWER(p.brand) LIKE LOWER(CONCAT('%', :keyword, '%'))) "
-            + "AND (:category IS NULL OR LOWER(p.category) = LOWER(:category))")
+            + "AND (:category IS NULL OR LOWER(p.category) = LOWER(CAST(:category AS String)))")
     List<Product> search(@Param("keyword") String keyword, @Param("category") String category);
 
     /**
