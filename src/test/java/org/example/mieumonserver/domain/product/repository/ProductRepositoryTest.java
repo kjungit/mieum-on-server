@@ -4,11 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.example.mieumonserver.domain.product.entity.Product;
 import org.example.mieumonserver.domain.product.entity.ProductSource;
+import org.example.mieumonserver.global.config.JpaAuditingConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
 
+/**
+ * 검색 쿼리는 DB마다 파라미터 타입 추론이 달라 H2에서만 돌리면 PostgreSQL 전용 오류를 놓친다.
+ * 설정된 datasource를 그대로 쓰게 해서, CI(PostgreSQL 서비스 컨테이너)에서는 실제 PostgreSQL로 검증한다.
+ */
 @DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import(JpaAuditingConfig.class)
 class ProductRepositoryTest {
 
     @Autowired
@@ -46,6 +55,22 @@ class ProductRepositoryTest {
         assertThat(productRepository.search(null, "snack")).hasSize(1);
         assertThat(productRepository.search(null, "SNACK")).hasSize(1);
         assertThat(productRepository.search(null, "Snack")).hasSize(1);
+    }
+
+    @Test
+    void 키워드만으로_검색할_수_있다() {
+        productRepository.save(productOf("사과 쌀과자", "간식"));
+        productRepository.save(productOf("배 주스", "음료"));
+
+        assertThat(productRepository.search("사과", null)).extracting(Product::getName).containsExactly("사과 쌀과자");
+    }
+
+    @Test
+    void 조건이_없으면_전체를_반환한다() {
+        productRepository.save(productOf("사과 쌀과자", "간식"));
+        productRepository.save(productOf("배 주스", "음료"));
+
+        assertThat(productRepository.search(null, null)).hasSize(2);
     }
 
     @Test
