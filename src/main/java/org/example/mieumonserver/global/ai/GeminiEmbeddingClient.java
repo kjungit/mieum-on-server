@@ -42,7 +42,8 @@ public class GeminiEmbeddingClient implements EmbeddingClient {
         try {
             EmbedResponse response = restClient
                     .post()
-                    .uri("/v1beta/models/{model}:embedContent?key={apiKey}", model, apiKey)
+                    .uri("/v1beta/models/{model}:embedContent", model)
+                    .header("x-goog-api-key", apiKey)
                     .body(new EmbedRequest("models/" + model, new Content(List.of(new Part(text)))))
                     .retrieve()
                     .body(EmbedResponse.class);

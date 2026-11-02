@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -44,9 +45,9 @@ class GeminiAiExplanationClientTest {
     }
 
     @Test
-    void 모델과_api_key를_uri에_담아_호출한다() {
+    void 모델은_uri에_api_key는_헤더에_담아_호출한다() {
         server.expect(requestTo(containsString("/v1beta/models/gemini-2.0-flash:generateContent")))
-                .andExpect(requestTo(containsString("key=test-api-key")))
+                .andExpect(header("x-goog-api-key", "test-api-key"))
                 .andExpect(method(HttpMethod.POST))
                 .andRespond(withSuccess(
                         """

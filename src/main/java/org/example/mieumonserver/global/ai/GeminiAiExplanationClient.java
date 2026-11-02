@@ -46,7 +46,8 @@ public class GeminiAiExplanationClient implements AiExplanationClient {
         try {
             GenerateResponse response = restClient
                     .post()
-                    .uri("/v1beta/models/{model}:generateContent?key={apiKey}", model, apiKey)
+                    .uri("/v1beta/models/{model}:generateContent", model)
+                    .header("x-goog-api-key", apiKey)
                     .body(GeminiContents.singleTextRequest(renderPrompt(prompt)))
                     .retrieve()
                     .body(GenerateResponse.class);
