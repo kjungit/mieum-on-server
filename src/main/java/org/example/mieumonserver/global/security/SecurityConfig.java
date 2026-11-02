@@ -21,7 +21,7 @@ public class SecurityConfig {
 
     // /uploads/**는 업로드된 이미지 정적 서빙 경로다(global.config.WebConfig) — 이미지 URL은
     // 프론트의 <img>로 로드되므로 Authorization 헤더를 실을 수 없어 인증 대상에서 제외한다.
-    private static final String[] PERMIT_ALL_PATTERNS = {"/api/auth/**", "/uploads/**"};
+    private static final String[] PERMIT_ALL_PATTERNS = {"/api/auth/**", "/uploads/**", "/actuator/health"};
 
     /**
      * 운영 데이터 쓰기는 ADMIN만 한다. 분석 규칙은 기획서 v1 §11.1 이슈#3이 "운영자가 값을
