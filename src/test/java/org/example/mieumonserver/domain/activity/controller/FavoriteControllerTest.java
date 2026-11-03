@@ -96,8 +96,19 @@ class FavoriteControllerTest {
                 .assertThat()
                 .hasStatus(200)
                 .bodyJson()
-                .extractingPath("$.data.length()")
+                .extractingPath("$.data.items.length()")
                 .isEqualTo(1);
+
+        mvcTester
+                .get()
+                .uri("/api/favorites/product-ids")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .exchange()
+                .assertThat()
+                .hasStatus(200)
+                .bodyJson()
+                .extractingPath("$.data[0]")
+                .isEqualTo(productId.intValue());
 
         mvcTester
                 .delete()
@@ -115,7 +126,7 @@ class FavoriteControllerTest {
                 .assertThat()
                 .hasStatus(200)
                 .bodyJson()
-                .extractingPath("$.data.length()")
+                .extractingPath("$.data.items.length()")
                 .isEqualTo(0);
     }
 

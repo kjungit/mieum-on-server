@@ -15,6 +15,7 @@ import org.example.mieumonserver.domain.product.service.NutritionService;
 import org.example.mieumonserver.domain.product.service.ProductIngredientService;
 import org.example.mieumonserver.domain.product.service.ProductService;
 import org.example.mieumonserver.global.common.ApiResponse;
+import org.example.mieumonserver.global.common.SliceResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -51,11 +52,13 @@ public class ProductController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<ProductSummaryResponse>>> list(
+    public ResponseEntity<ApiResponse<SliceResponse<ProductSummaryResponse>>> list(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String barcode,
-            @RequestParam(required = false) String category) {
-        return ResponseEntity.ok(ApiResponse.ok(productService.list(keyword, barcode, category)));
+            @RequestParam(required = false) String category,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + SliceResponse.DEFAULT_SIZE) int size) {
+        return ResponseEntity.ok(ApiResponse.ok(productService.list(keyword, barcode, category, page, size)));
     }
 
     /**

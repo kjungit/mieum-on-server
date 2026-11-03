@@ -1,10 +1,10 @@
 package org.example.mieumonserver.domain.ocr.controller;
 
-import java.util.List;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanResponse;
 import org.example.mieumonserver.domain.ocr.dto.response.RawIngredientScanSummaryResponse;
 import org.example.mieumonserver.domain.ocr.service.RawIngredientScanService;
 import org.example.mieumonserver.global.common.ApiResponse;
+import org.example.mieumonserver.global.common.SliceResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -37,9 +37,11 @@ public class RawIngredientScanController {
     }
 
     @GetMapping
-    public ResponseEntity<ApiResponse<List<RawIngredientScanSummaryResponse>>> getMyScans(
-            @AuthenticationPrincipal Long userId) {
-        return ResponseEntity.ok(ApiResponse.ok(rawIngredientScanService.getMyScans(userId)));
+    public ResponseEntity<ApiResponse<SliceResponse<RawIngredientScanSummaryResponse>>> getMyScans(
+            @AuthenticationPrincipal Long userId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + SliceResponse.DEFAULT_SIZE) int size) {
+        return ResponseEntity.ok(ApiResponse.ok(rawIngredientScanService.getMyScans(userId, page, size)));
     }
 
     @GetMapping("/{scanId}")

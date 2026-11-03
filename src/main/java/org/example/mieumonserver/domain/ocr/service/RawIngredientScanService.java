@@ -18,10 +18,13 @@ import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanItemRepo
 import org.example.mieumonserver.domain.ocr.repository.RawIngredientScanRepository;
 import org.example.mieumonserver.domain.ocr.repository.ScanItemCount;
 import org.example.mieumonserver.domain.ocr.util.IngredientTextParser;
+import org.example.mieumonserver.global.common.SliceResponse;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.example.mieumonserver.global.ocr.OcrClient;
 import org.example.mieumonserver.global.storage.ImageStorage;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -108,23 +111,24 @@ public class RawIngredientScanService {
         return toResponse(scan, items);
     }
 
-    public List<RawIngredientScanSummaryResponse> getMyScans(Long userId) {
-        List<RawIngredientScan> scans = rawIngredientScanRepository.findAllByUserId(userId);
+    /** 최근 스캔부터 준다(이전에는 순서가 정해져 있지 않았다 — 페이지를 나누려면 순서가 고정돼야 한다). */
+    public SliceResponse<RawIngredientScanSummaryResponse> getMyScans(Long userId, int page, int size) {
+        Slice<RawIngredientScan> slice = rawIngredientScanRepository.findByUserId(
+                userId, SliceResponse.pageable(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
+        List<RawIngredientScan> scans = slice.getContent();
         if (scans.isEmpty()) {
-            return List.of();
+            return SliceResponse.of(List.of(), slice.hasNext());
         }
         Map<Long, ScanItemCount> countsByScanId = rawIngredientScanItemRepository.countByScans(scans).stream()
                 .collect(Collectors.toMap(ScanItemCount::getScanId, Function.identity()));
-        return scans.stream()
-                .map(scan -> {
-                    // 항목이 하나도 분리되지 않은 스캔은 집계 결과에 행이 없다 — 0건으로 본다.
-                    ScanItemCount count = countsByScanId.get(scan.getId());
-                    int total = count != null ? (int) count.getTotalCount() : 0;
-                    int matched = count != null ? (int) count.getMatchedCount() : 0;
-                    return new RawIngredientScanSummaryResponse(
-                            scan.getId(), scan.getImageUrl(), matched, total - matched, scan.getCreatedAt());
-                })
-                .toList();
+        return SliceResponse.from(slice, scan -> {
+            // 항목이 하나도 분리되지 않은 스캔은 집계 결과에 행이 없다 — 0건으로 본다.
+            ScanItemCount count = countsByScanId.get(scan.getId());
+            int total = count != null ? (int) count.getTotalCount() : 0;
+            int matched = count != null ? (int) count.getMatchedCount() : 0;
+            return new RawIngredientScanSummaryResponse(
+                    scan.getId(), scan.getImageUrl(), matched, total - matched, scan.getCreatedAt());
+        });
     }
 
     private RawIngredientScan getOwnedScan(Long userId, Long scanId) {

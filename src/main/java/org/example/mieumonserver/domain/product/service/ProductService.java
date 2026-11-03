@@ -19,6 +19,9 @@ import org.example.mieumonserver.domain.product.repository.ProductRepository;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.springframework.data.domain.PageRequest;
+import org.example.mieumonserver.global.common.SliceResponse;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -90,21 +93,31 @@ public class ProductService {
      * Repository가 자기 트랜잭션으로 처리하고, 응답 변환은 지연 로딩 없는 기본 컬럼만 쓴다.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<ProductSummaryResponse> list(String keyword, String rawBarcode, String category) {
+    public SliceResponse<ProductSummaryResponse> list(
+            String keyword, String rawBarcode, String category, int page, int size) {
+        // 정렬 기준이 없으면 페이지를 넘길 때 같은 제품이 두 번 나오거나 빠질 수 있다.
+        Pageable pageable = SliceResponse.pageable(page, size, Sort.by("name", "id"));
         String barcode = Product.normalizeBarcode(rawBarcode);
         if (barcode != null) {
-            // 자체 DB에 없으면 푸드QR API로 조회 후 캐싱한다 — 실패해도 예외를 올리지 않고
-            // 기존 동작(빈 리스트)으로 폴백한다 (FoodQrImportService 참고).
-            return productRepository
-                    .findByBarcode(barcode)
-                    .map(product -> List.of(ProductSummaryResponse.from(product)))
-                    .orElseGet(() -> foodQrImportService
-                            .importByBarcode(barcode)
-                            .map(List::of)
-                            .orElseGet(List::of));
+            return SliceResponse.of(findOrImportByBarcode(barcode), false);
         }
-        List<Product> products = productRepository.search(blankToNull(keyword), blankToNull(category));
-        return products.stream().map(ProductSummaryResponse::from).toList();
+        return SliceResponse.from(
+                productRepository.search(blankToNull(keyword), blankToNull(category), pageable),
+                ProductSummaryResponse::from);
+    }
+
+    /**
+     * 자체 DB에 없으면 푸드QR API로 조회 후 캐싱한다 — 실패해도 예외를 올리지 않고 빈 리스트로 폴백한다
+     * (FoodQrImportService 참고). 바코드는 제품을 하나로 특정하므로 페이지를 나누지 않는다.
+     */
+    private List<ProductSummaryResponse> findOrImportByBarcode(String barcode) {
+        return productRepository
+                .findByBarcode(barcode)
+                .map(product -> List.of(ProductSummaryResponse.from(product)))
+                .orElseGet(() -> foodQrImportService
+                        .importByBarcode(barcode)
+                        .map(List::of)
+                        .orElseGet(List::of));
     }
 
     public List<ProductCategoryResponse> listCategories() {
