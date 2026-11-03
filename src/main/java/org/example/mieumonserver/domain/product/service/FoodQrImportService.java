@@ -75,7 +75,41 @@ public class FoodQrImportService {
             return Optional.empty();
         }
 
-        FoodQrProduct data = fetched.get();
+        try {
+            return Optional.of(ProductSummaryResponse.from(
+                    saveNew(barcode, fetched.get(), ingredientService.ingredientIdLookup())));
+        } catch (DataIntegrityViolationException e) {
+            log.warn("푸드QR 임포트 동시성 충돌: barcode={}", barcode);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 카탈로그 동기화용: 자체 DB에 없는 제품을 받아 저장한다. 푸드QR에 상세정보가 없으면 false다.
+     * {@code importByBarcode}와 달리 조회 실패({@code BusinessException})와 저장 경쟁
+     * ({@code DataIntegrityViolationException})을 삼키지 않는다 — 동기화가 실패 횟수를 세서 멈출지 정한다.
+     * {@code ingredientIdByText}는 동기화 한 번에 한 번만 만들어 넘긴다(제품마다 성분 마스터 전체를 읽지 않게).
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public boolean importNew(String barcode, Map<String, Long> ingredientIdByText) {
+        Optional<FoodQrProduct> fetched = foodQrClient.findByBarcode(barcode);
+        fetched.ifPresent(data -> saveNew(barcode, data, ingredientIdByText));
+        return fetched.isPresent();
+    }
+
+    /** 카탈로그 동기화용: 이미 저장된 푸드QR 제품을 다시 받아 덮어쓴다. 푸드QR에 상세정보가 없으면 false다. */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public boolean refresh(Product existing, Map<String, Long> ingredientIdByText) {
+        Optional<FoodQrProduct> fetched = foodQrClient.findByBarcode(existing.getBarcode());
+        fetched.ifPresent(data -> foodQrProductWriter.refresh(
+                existing.getId(),
+                data,
+                buildIngredients(existing, data, ingredientIdByText),
+                buildNutrition(existing, data)));
+        return fetched.isPresent();
+    }
+
+    private Product saveNew(String barcode, FoodQrProduct data, Map<String, Long> ingredientIdByText) {
         Product product = Product.builder()
                 .barcode(barcode)
                 .name(data.name())
@@ -83,17 +117,14 @@ public class FoodQrImportService {
                 .category(data.category())
                 .source(ProductSource.MFDS_API)
                 .externalId(data.externalId())
+                .externalModifiedOn(data.lastModifiedOn())
                 .build();
-        try {
-            Product saved = foodQrProductWriter.save(product, buildIngredients(product, data), buildNutrition(product, data));
-            return Optional.of(ProductSummaryResponse.from(saved));
-        } catch (DataIntegrityViolationException e) {
-            log.warn("푸드QR 임포트 동시성 충돌: barcode={}", barcode);
-            return Optional.empty();
-        }
+        return foodQrProductWriter.save(
+                product, buildIngredients(product, data, ingredientIdByText), buildNutrition(product, data));
     }
 
-    private List<ProductIngredient> buildIngredients(Product product, FoodQrProduct data) {
+    private List<ProductIngredient> buildIngredients(
+            Product product, FoodQrProduct data, Map<String, Long> ingredientIdByText) {
         List<String> names = new ArrayList<>(IngredientTextParser.parse(data.rawIngredientText()));
         for (String allergen : data.allergens()) {
             if (allergen != null && !names.contains(allergen)) {
@@ -104,7 +135,6 @@ public class FoodQrImportService {
             return List.of();
         }
 
-        Map<String, Long> ingredientIdByText = ingredientService.ingredientIdLookup();
         Set<Long> added = new HashSet<>();
         List<ProductIngredient> ingredients = new ArrayList<>();
         int order = 0;

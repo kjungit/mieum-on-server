@@ -71,6 +71,6 @@ class FoodQrImportConcurrencyTest {
     }
 
     private FoodQrProduct foodQrProduct() {
-        return new FoodQrProduct("푸드QR 제품", "제조사", null, "ext-1", "", List.of(), List.of(), null, null);
+        return new FoodQrProduct("푸드QR 제품", "제조사", null, "ext-1", "", List.of(), List.of(), null, null, null);
     }
 }

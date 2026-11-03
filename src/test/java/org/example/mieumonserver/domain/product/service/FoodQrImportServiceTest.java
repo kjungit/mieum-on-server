@@ -80,7 +80,8 @@ class FoodQrImportServiceTest {
                         new FoodQrNutrient("단백질", BigDecimal.valueOf(3), "g"),
                         new FoodQrNutrient("트랜스지방", BigDecimal.valueOf(0), "g")),
                 BigDecimal.valueOf(90),
-                "g");
+                "g",
+                null);
         when(foodQrClient.findByBarcode("8801045121086")).thenReturn(Optional.of(data));
         when(productRepository.save(any(Product.class))).thenAnswer(invocation -> {
             Product saved = invocation.getArgument(0);
@@ -149,7 +150,7 @@ class FoodQrImportServiceTest {
     @Test
     void 동시에_같은_바코드를_임포트하면_예외_없이_빈값을_반환한다() {
         FoodQrProduct data = new FoodQrProduct(
-                "제품", "제조사", "기타", "999", null, List.of(), List.of(), null, null);
+                "제품", "제조사", "기타", "999", null, List.of(), List.of(), null, null, null);
         when(foodQrClient.findByBarcode("3333333333333")).thenReturn(Optional.of(data));
         when(productRepository.save(any(Product.class)))
                 .thenThrow(new DataIntegrityViolationException("duplicate barcode"));
@@ -178,7 +179,8 @@ class FoodQrImportServiceTest {
                         new FoodQrNutrient(null, BigDecimal.valueOf(1), "g"),
                         new FoodQrNutrient("열량", BigDecimal.valueOf(100), "kcal")),
                 BigDecimal.valueOf(50),
-                "g");
+                "g",
+                null);
         when(foodQrClient.findByBarcode("2222222222222")).thenReturn(Optional.of(data));
         when(productRepository.save(any(Product.class))).thenAnswer(invocation -> {
             Product saved = invocation.getArgument(0);
