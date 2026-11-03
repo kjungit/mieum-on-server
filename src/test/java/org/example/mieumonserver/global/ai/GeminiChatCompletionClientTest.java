@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -33,7 +34,7 @@ class GeminiChatCompletionClientTest {
     @Test
     void 답변_텍스트를_추출한다() {
         server.expect(requestTo(containsString("/v1beta/models/gemini-2.0-flash:generateContent")))
-                .andExpect(requestTo(containsString("key=test-api-key")))
+                .andExpect(header("x-goog-api-key", "test-api-key"))
                 .andExpect(jsonPath("$.contents[0].parts[0].text").value(containsString("돌 전 아기에게 꿀은?")))
                 .andRespond(withSuccess(
                         """
