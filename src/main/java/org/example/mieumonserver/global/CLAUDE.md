@@ -13,7 +13,7 @@ global/
 ├── storage/      ImageStorage 추상화(upload/delete) — 로컬 개발용 LocalFileImageStorage, 운영 구현체(S3 등)는 나중에 교체
 ├── foodqr/       FoodQrClient 추상화 — foodqr.vendor=portal이면 PortalFoodQrClient, none(기본값)이면 NotConfiguredFoodQrClient
 ├── ocr/          OcrClient 추상화 — ocr.vendor=clova면 ClovaOcrClient, none(기본값)이면 NotConfiguredOcrClient
-├── ai/           AiExplanationClient/ChatCompletionClient/EmbeddingClient 추상화 — ai.vendor=gemini면 Gemini* 구현체, none(기본값)이면 NotConfigured*
+├── ai/           AiExplanationClient/ChatCompletionClient/EmbeddingClient 추상화 — ai.vendor=openai면 OpenAi* 구현체, none(기본값)이면 NotConfigured*
 └── oauth/        OAuth2Client 추상화(카카오/구글) + OneTimeCodeStore(딥링크 교환코드/CSRF state 저장) —
                   실제 벤더 키 미확보라 NotConfiguredOAuth2Client만 존재
 ```

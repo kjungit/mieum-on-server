@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
  * 다르므로 혼동하지 않는다.
  *
  * <p><b>응답 파싱 주의</b>: {@code items.item}이 결과 0건이면 빈 문자열 {@code ""}, 1건이면
- * 객체, 다건이면 배열로 온다(포털 API의 XML→JSON 변환 특성) — Gemini 클라이언트처럼 고정된
+ * 객체, 다건이면 배열로 온다(포털 API의 XML→JSON 변환 특성) — OpenAI 클라이언트처럼 고정된
  * record로 역직렬화할 수 없어 {@link JsonNode}로 받아 직접 정규화한다.
  */
 @Component

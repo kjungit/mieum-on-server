@@ -11,7 +11,7 @@
 | `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | 로컬만 설정됨 | 서버가 뜨지 않는다 |
 | `JWT_SECRET` | 로컬만 설정됨 | 서버가 뜨지 않는다 |
 | `FOODQR_VENDOR=portal`, `MFDS_FOODQR_SERVICE_KEY` | **발급 완료** | 바코드 조회와 카탈로그 동기화가 503 |
-| `AI_VENDOR=gemini`, `GEMINI_API_KEY` | 미발급 | AI 설명과 챗봇이 503 |
+| `AI_VENDOR=openai`, `OPENAI_API_KEY` | 미발급 | AI 설명과 챗봇이 503 |
 | `OCR_VENDOR=clova`, `CLOVA_OCR_INVOKE_URL`, `CLOVA_OCR_SECRET_KEY` | 미발급 | 원재료 촬영이 503 |
 | 카카오·구글 OAuth | 설정 항목 없음 | 앱 버튼이 "준비 중" 안내만 띄운다(MVP 범위 밖) |
 
@@ -41,25 +41,22 @@
 - **공공데이터포털(data.go.kr) 키와는 다른 서비스다.** data.go.kr 키로 호출하면 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR`가 난다(기획서 v1 §11.3).
 - **배포 전 확인할 것: 일일 호출 한도.** 카탈로그 동기화 배치(`FoodQrCatalogSyncJob`)는 하루에 목록 API를 약 25회, 그리고 새로 생기거나 바뀐 제품마다 상세 API를 몇 번씩 호출한다. 제품 수는 `APP_FOODQR_SYNC_MAX_PRODUCTS`(기본 500)로 제한한다. 한도가 이보다 낮으면 이 값을 줄인다.
 
-## 3. Gemini — AI 설명, 챗봇, RAG 임베딩
+## 3. OpenAI — AI 설명, 챗봇, RAG 임베딩
 
-- 가입: Google 계정으로 [Google AI Studio](https://aistudio.google.com)에 로그인 → **Get API key** → API 키 생성. Google Cloud 프로젝트가 자동으로 연결된다.
-- 넣는 곳: `AI_VENDOR=gemini`, `GEMINI_API_KEY=<키>`
-- 무료 등급은 분당·일일 한도가 낮고, 입력이 Google의 모델 개선에 쓰일 수 있다. 운영에서는 결제를 연결한 유료 등급을 쓰고 약관을 확인한다.
+- 가입: [OpenAI Platform](https://platform.openai.com)에 가입 → Billing에서 결제수단 등록(선불 크레딧) → **API keys**에서 키 생성. 프로젝트 키를 만들고 그 프로젝트에 월 사용 한도(Limits)를 걸어 둔다.
+- 넣는 곳: `AI_VENDOR=openai`, `OPENAI_API_KEY=<키>`
+- 모델(바꾸지 않으면 기본값):
+  - `OPENAI_CHAT_MODEL` — 기본 `gpt-4.1-mini`. AI 설명과 챗봇 답변에 쓴다. Chat Completions를 지원하는 모델이면 바꿔도 된다.
+  - `OPENAI_EMBEDDING_MODEL` — 기본 `text-embedding-3-small`. 요청에 `dimensions: 768`을 넣어 DB 컬럼(`vector(768)`)에 맞춘다. `dimensions`를 지원하는 text-embedding-3 계열만 쓴다.
+- API로 보낸 데이터는 기본적으로 모델 학습에 쓰이지 않는다(OpenAI API 데이터 정책). 개인정보처리방침의 "처리 위탁·국외 이전" 항목에 OpenAI(미국)를 적는다 — 제품명·성분·분석 결과가 전송된다. 아이 이름·생일은 보내지 않는다.
 
-### ⚠ 키만 넣으면 동작하지 않는다
+### 키를 넣은 뒤 한 번 할 일
 
-`application.yaml`의 기본 모델 두 개가 지원 종료됐다([Gemini API deprecations](https://ai.google.dev/gemini-api/docs/deprecations)).
+1. 서버를 재시작한다.
+2. ADMIN 계정으로 `POST /api/chat/reindex`를 한 번 호출한다. 성분·규칙·근거를 임베딩해 챗봇 검색용 지식을 만든다(성분 약 220개 기준, 비용은 몇 원 수준).
+3. 앱에서 제품 상세의 **AI 설명 보기**를 눌러 응답이 오는지 확인한다.
 
-| 설정 | 현재 기본값 | 상태 | 후속 모델 |
-|---|---|---|---|
-| `GEMINI_EMBEDDING_MODEL` | `text-embedding-004` | 2026-01-14 종료 | `gemini-embedding-001` 또는 `gemini-embedding-2` |
-| `GEMINI_CHAT_MODEL` | `gemini-2.0-flash` | 종료 예정일(2026-06-01)이 지났다. 지금 호출되는지는 실제로 불러 봐야 안다 | 공식 표 기준 `gemini-3.6-flash` |
-
-키를 연결할 때 함께 할 코드 작업:
-- **임베딩 차원:** 후속 임베딩 모델의 기본 출력은 3072차원이고 DB 컬럼은 `vector(768)`이다. `GeminiEmbeddingClient` 요청에 `outputDimensionality: 768`을 넣어야 한다(`domain/chat/CLAUDE.md` "임베딩 차원은 모델에 고정된다"). 옛 모델로 저장한 임베딩이 있다면 새 모델로 다시 만든다. 모델이 다르면 벡터를 서로 비교할 수 없다.
-- **모델 기본값:** `application.yaml`의 기본 모델명을 후속 모델로 바꾼다.
-- **키 전송 방식:** 지금은 쿼리스트링 `?key=`로 보낸다. 요청 URL이 로그에 남으면 키도 함께 남으므로 `x-goog-api-key` 헤더로 옮긴다.
+임베딩 모델을 바꾸면 기존 벡터와 비교할 수 없으니 2번을 다시 한다.
 
 ## 4. 네이버 CLOVA OCR — 원재료 촬영
 
