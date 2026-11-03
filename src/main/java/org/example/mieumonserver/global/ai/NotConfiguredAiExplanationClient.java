@@ -1,7 +1,6 @@
 package org.example.mieumonserver.global.ai;
 
 import org.example.mieumonserver.global.exception.BusinessException;
-import org.example.mieumonserver.global.exception.ErrorCode;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +15,6 @@ public class NotConfiguredAiExplanationClient implements AiExplanationClient {
 
     @Override
     public String explain(AiExplanationPrompt prompt) {
-        throw new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, "AI 설명 생성 연동이 아직 설정되지 않았습니다.");
+        throw BusinessException.notConfigured("AI 설명 생성");
     }
 }

@@ -1,7 +1,6 @@
 package org.example.mieumonserver.global.ocr;
 
 import org.example.mieumonserver.global.exception.BusinessException;
-import org.example.mieumonserver.global.exception.ErrorCode;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
@@ -17,6 +16,6 @@ public class NotConfiguredOcrClient implements OcrClient {
 
     @Override
     public String extractText(MultipartFile file) {
-        throw new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, "OCR 연동이 아직 설정되지 않았습니다.");
+        throw BusinessException.notConfigured("OCR");
     }
 }
