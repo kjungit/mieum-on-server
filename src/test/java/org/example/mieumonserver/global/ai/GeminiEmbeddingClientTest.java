@@ -3,6 +3,7 @@ package org.example.mieumonserver.global.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -30,7 +31,7 @@ class GeminiEmbeddingClientTest {
     @Test
     void 임베딩_벡터를_추출한다() {
         server.expect(requestTo(containsString("/v1beta/models/text-embedding-004:embedContent")))
-                .andExpect(requestTo(containsString("key=test-api-key")))
+                .andExpect(header("x-goog-api-key", "test-api-key"))
                 .andRespond(withSuccess(
                         """
                         {"embedding":{"values":[0.1,0.2,0.3]}}

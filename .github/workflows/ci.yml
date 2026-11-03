@@ -20,7 +20,7 @@ jobs:
     # 우선순위상 OS 환경변수가 application.yaml보다 우선한다).
     services:
       postgres:
-        image: postgres:16
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_DB: mieumon
           POSTGRES_USER: mieumon
