@@ -16,7 +16,7 @@ spring:
       max-request-size: ${APP_UPLOAD_MAX_REQUEST_SIZE:11MB}
   lifecycle:
     timeout-per-shutdown-phase: 30s
-  # 외부 API 클라이언트(푸드QR/Gemini/CLOVA)가 주입받는 RestClient.Builder에 적용된다.
+  # 외부 API 클라이언트(푸드QR/OpenAI/CLOVA)가 주입받는 RestClient.Builder에 적용된다.
   # 푸드QR은 바코드 1건당 4회 순차 호출이라 read-timeout을 짧게 잡는다.
   http:
     client:
@@ -65,11 +65,12 @@ app:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://10.0.2.2:3000}
 
 ai:
-  vendor: ${AI_VENDOR:none} # none | gemini
-  gemini:
-    api-key: ${GEMINI_API_KEY:}
-    embedding-model: ${GEMINI_EMBEDDING_MODEL:text-embedding-004}
-    chat-model: ${GEMINI_CHAT_MODEL:gemini-2.0-flash}
+  vendor: ${AI_VENDOR:none} # none | openai
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    # 임베딩은 768차원으로 줄여 받는다(OpenAiEmbeddingClient) — dimensions를 지원하는 text-embedding-3 계열만 쓴다.
+    embedding-model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    chat-model: ${OPENAI_CHAT_MODEL:gpt-4.1-mini}
 ocr:
   vendor: ${OCR_VENDOR:none} # none | clova
   clova:

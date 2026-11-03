@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * AI 벤더가 아직 설정되지 않았을 때의 기본 구현체 — {@code NotConfiguredOcrClient}와 동일 패턴.
- * {@code ai.vendor=gemini}면 Gemini 구현체가 대신 등록된다(다른 벤더 구현체는 아직 없다).
+ * {@code ai.vendor=openai}면 {@link OpenAiEmbeddingClient}가 대신 등록된다.
  */
 @Component
 @ConditionalOnProperty(name = "ai.vendor", havingValue = "none", matchIfMissing = true)

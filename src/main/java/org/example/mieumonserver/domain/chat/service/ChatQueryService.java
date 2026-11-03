@@ -68,7 +68,7 @@ public class ChatQueryService {
     }
 
     /**
-     * 캐시 미스 시 Gemini를 두 번(임베딩+답변) 순차 호출한다 — 수 초가 걸릴 수 있는 이 외부
+     * 캐시 미스 시 OpenAI를 두 번(임베딩+답변) 순차 호출한다 — 수 초가 걸릴 수 있는 이 외부
      * 호출 동안 DB 커넥션을 물고 있으면 안 된다(KnowledgeIndexingService.reindexAll()과 같은
      * 이유). NOT_SUPPORTED로 클래스 레벨 readOnly 트랜잭션을 걷어내면, analysisService.analyze()
      * 호출과 캐시 조회/저장은 각자(analyze()는 자기 트랜잭션, 캐시 저장은 ChatAnswerCacheWriter의

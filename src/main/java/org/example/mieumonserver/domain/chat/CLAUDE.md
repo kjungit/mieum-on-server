@@ -40,13 +40,14 @@ POST /api/chat (message, childId?, productId?)
   재색인하는 훅은 아직 없다. 데이터를 바꾼 뒤에는 재색인을 다시 호출해야 최신 상태로 검색된다.
 - **벡터 근접 검색 인덱스(ivfflat/hnsw) 없음** — 코퍼스가 작은 동안은 `ORDER BY embedding <=> ?`
   순차 스캔으로 충분하다고 보고 의도적으로 생략했다. 코퍼스가 커지면 추가한다.
-- **AI 벤더**: `ai.vendor` 설정값(`none`/`gemini`)에 따라 `NotConfiguredEmbeddingClient`/
-  `NotConfiguredChatCompletionClient` 또는 `GeminiEmbeddingClient`/`GeminiChatCompletionClient`가
+- **AI 벤더**: `ai.vendor` 설정값(`none`/`openai`)에 따라 `NotConfiguredEmbeddingClient`/
+  `NotConfiguredChatCompletionClient` 또는 `OpenAiEmbeddingClient`/`OpenAiChatCompletionClient`가
   `@ConditionalOnProperty`로 대신 등록된다. `global/ocr`(`ocr.vendor`)과 `global/ai/AiExplanationClient`
   (`ai.vendor`)도 같은 패턴이다 — 벤더별로 `havingValue`, 기본값 쪽은 `matchIfMissing = true`를 준다.
-- **임베딩 차원은 모델에 고정된다** — Gemini `text-embedding-004`는 768차원. 다른 모델(OpenAI
-  `text-embedding-3-small` = 1536차원 등)로 바꾸면 `V10__add_chat_rag.sql`의 `vector(768)`도 함께
-  마이그레이션해야 한다.
+- **임베딩 차원은 768로 고정한다** — DB 컬럼이 `vector(768)`(`V10__add_chat_rag.sql`)이다. OpenAI
+  `text-embedding-3-small`의 기본 출력은 1536차원이라 `OpenAiEmbeddingClient`가 요청에 `dimensions: 768`을
+  항상 넣는다. 차원을 바꾸려면 마이그레이션과 재색인을 함께 한다. 임베딩 모델을 바꾸면 기존 벡터와 비교할 수
+  없으므로 반드시 `/api/chat/reindex`를 다시 돌린다.
 
 ## 아직 미정 / 알려진 갭
 
@@ -54,10 +55,8 @@ POST /api/chat (message, childId?, productId?)
   들어 일반 사용자가 호출할 수 없게 막아뒀다.
 - `KnowledgeChunkSearchRepository`는 pgvector 전용 네이티브 쿼리라 **H2 기반 자동 테스트 대상에서
   제외**했다. 실제 검색 품질은 로컬/스테이징 Postgres에 대해 수동으로 검증한다.
-- Gemini REST 응답 스키마(`GeminiEmbeddingClient`/`GeminiChatCompletionClient`의 private record들)는
-  Google Generative Language API v1beta 공개 문서 기준으로 작성했다 — 실제 키로 처음 연동할 때
-  최신 문서와 한 번 더 대조한다.
-
+- OpenAI REST 스키마(`OpenAiChat`, `OpenAiEmbeddingClient`의 record들)는 Chat Completions·Embeddings
+  공개 문서 기준이다. 실제 키로 처음 연동할 때 AI 설명 1건과 재색인 1회로 응답을 확인한다.
 ## 컨벤션
 
 - 답변 캐시 저장(`ChatAnswerCacheWriter.saveIfAbsent`)은 `NOT_SUPPORTED`다. 예전에는 `REQUIRES_NEW`였는데, 동시 요청으로 유니크 위반이 나면 예외를 잡아도 커밋 시점에 `UnexpectedRollbackException`이 새어 나와 500이 됐다(PostgreSQL에서 재현, `ChatAnswerCacheWriterIntegrationTest`).

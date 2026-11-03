@@ -126,7 +126,7 @@ class KnowledgeIndexingServiceTest {
         when(ingredientAliasRepository.findAll()).thenReturn(List.of());
         when(ingredientRuleRepository.findAll()).thenReturn(List.of());
         when(analysisEvidenceRepository.findAll()).thenReturn(List.of());
-        when(embeddingClient.embed(anyString())).thenThrow(new RuntimeException("Gemini 레이트리밋"));
+        when(embeddingClient.embed(anyString())).thenThrow(new RuntimeException("OpenAI 레이트리밋"));
 
         assertThatThrownBy(() -> knowledgeIndexingService.reindexAll()).isInstanceOf(RuntimeException.class);
 
