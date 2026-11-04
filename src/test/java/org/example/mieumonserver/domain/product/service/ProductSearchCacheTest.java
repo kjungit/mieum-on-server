@@ -109,10 +109,11 @@ class ProductSearchCacheTest {
         search(0);
 
         Long added = create(KEYWORD + " 떡뻥");
-        assertThat(names(search(0))).containsExactly(KEYWORD + " 떡뻥", KEYWORD + " 쌀과자");
+        // 순서는 보지 않는다 — CI의 PostgreSQL은 테스트에서 V17의 COLLATE "C"를 안 타서 H2와 한글 정렬이 다르다.
+        assertThat(names(search(0))).containsExactlyInAnyOrder(KEYWORD + " 떡뻥", KEYWORD + " 쌀과자");
 
         productService.update(added, new ProductUpdateRequest(null, KEYWORD + " 퍼프", "미음", null, null, null, null));
-        assertThat(names(search(0))).containsExactly(KEYWORD + " 쌀과자", KEYWORD + " 퍼프");
+        assertThat(names(search(0))).containsExactlyInAnyOrder(KEYWORD + " 쌀과자", KEYWORD + " 퍼프");
     }
 
     @Test
@@ -132,7 +133,7 @@ class ProductSearchCacheTest {
                 null);
         productIds.add(saved.getId());
 
-        assertThat(names(search(0))).containsExactly(KEYWORD + " 소고기죽", KEYWORD + " 쌀과자");
+        assertThat(names(search(0))).containsExactlyInAnyOrder(KEYWORD + " 소고기죽", KEYWORD + " 쌀과자");
     }
 
     private SliceResponse<ProductSummaryResponse> search(int page) {
