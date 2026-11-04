@@ -7,7 +7,9 @@ import org.example.mieumonserver.domain.product.entity.ProductIngredient;
 import org.example.mieumonserver.domain.product.repository.NutritionRepository;
 import org.example.mieumonserver.domain.product.repository.ProductIngredientRepository;
 import org.example.mieumonserver.domain.product.repository.ProductRepository;
+import org.example.mieumonserver.global.config.CacheConfig;
 import org.example.mieumonserver.global.foodqr.FoodQrProduct;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>같은 바코드를 동시에 저장하려는 쪽이 지면 {@code DataIntegrityViolationException}이 이 트랜잭션을
  * 롤백시키고 그대로 올라간다 — 잡는 건 호출자다. 여기서 잡으면 트랜잭션이 이미 rollback-only라 커밋
  * 시점에 {@code UnexpectedRollbackException}이 난다.
+ *
+ * <p>제품이 들어오거나 바뀌면 카테고리 목록 캐시({@link CacheConfig#PRODUCT_CATEGORIES})를 비운다.
+ * 동기화 한 번에 수백 번 비워도 캐시 항목 하나를 지우는 일이라 비용은 없다.
  */
 @Service
 public class FoodQrProductWriter {
@@ -37,6 +42,7 @@ public class FoodQrProductWriter {
 
     /** {@code nutrition}은 영양정보가 없으면 null이다. */
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.PRODUCT_CATEGORIES, allEntries = true)
     public Product save(Product product, List<ProductIngredient> ingredients, Nutrition nutrition) {
         Product saved = productRepository.save(product);
         productIngredientRepository.saveAll(ingredients);
@@ -52,6 +58,7 @@ public class FoodQrProductWriter {
      * 제품을 가리키도록 만들어 넘긴다.
      */
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.PRODUCT_CATEGORIES, allEntries = true)
     public void refresh(
             Long productId, FoodQrProduct data, List<ProductIngredient> ingredients, Nutrition nutrition) {
         Product product = productRepository

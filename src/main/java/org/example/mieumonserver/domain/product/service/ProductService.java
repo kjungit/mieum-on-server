@@ -20,6 +20,9 @@ import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.springframework.data.domain.PageRequest;
 import org.example.mieumonserver.global.common.SliceResponse;
+import org.example.mieumonserver.global.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -59,6 +62,7 @@ public class ProductService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.PRODUCT_CATEGORIES, allEntries = true)
     public ProductSummaryResponse create(ProductCreateRequest request) {
         // 빈 문자열 바코드를 실제 바코드로 저장하면 두 번째 "바코드 없는" 제품부터 바코드 중복으로 막힌다.
         String barcode = Product.normalizeBarcode(request.barcode());
@@ -120,6 +124,12 @@ public class ProductService {
                         .orElseGet(List::of));
     }
 
+    /**
+     * 홈 화면마다 호출되지만 결과는 제품이 추가·수정될 때만 바뀐다 — 제품 전체를 GROUP BY하는 쿼리라
+     * 부하 테스트에서 DB 시간 2위였다. {@link CacheConfig#PRODUCT_CATEGORIES}에 캐시하고, 제품을
+     * 바꾸는 메서드({@code create}/{@code update}, {@code FoodQrProductWriter})가 커밋 뒤에 비운다.
+     */
+    @Cacheable(CacheConfig.PRODUCT_CATEGORIES)
     public List<ProductCategoryResponse> listCategories() {
         return productRepository.findCategoryCounts().stream()
                 .map(count -> new ProductCategoryResponse(count.getCategory(), count.getProductCount()))
@@ -164,6 +174,7 @@ public class ProductService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = CacheConfig.PRODUCT_CATEGORIES, allEntries = true)
     public ProductSummaryResponse update(Long productId, ProductUpdateRequest request) {
         Product product = getProduct(productId);
         String barcode = Product.normalizeBarcode(request.barcode());
