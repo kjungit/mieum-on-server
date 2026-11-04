@@ -31,13 +31,31 @@ public class CacheConfig {
     static final Duration PRODUCT_CATEGORIES_TTL = Duration.ofMinutes(10);
 
     /**
+     * {@code GET /api/products?keyword=…&category=…}의 앞 몇 페이지({@code ProductSearchReader.CACHED_PAGES}).
+     * 키는 (keyword, category, page, size). 비우는 쪽은 카테고리와 같고 — 어떤 검색어에 걸릴지 알 수 없어
+     * 전체를 비운다 — TTL은 안전망이다. 항목 수 상한은 검색어·카테고리 조합이 늘어도 메모리가 한정되게 둔다.
+     */
+    public static final String PRODUCT_SEARCH = "productSearch";
+
+    static final Duration PRODUCT_SEARCH_TTL = Duration.ofMinutes(5);
+    static final long PRODUCT_SEARCH_MAX_ENTRIES = 2_000;
+
+    /**
      * 트랜잭션 안에서 비우면 커밋 뒤로 미룬다({@link TransactionAwareCacheManagerProxy}). 미루지 않으면
      * 비운 직후·커밋 전에 들어온 조회가 옛 값을 다시 채운다.
      */
     @Bean
     public CacheManager cacheManager() {
-        CaffeineCacheManager manager = new CaffeineCacheManager(PRODUCT_CATEGORIES);
-        manager.setCaffeine(Caffeine.newBuilder().expireAfterWrite(PRODUCT_CATEGORIES_TTL).maximumSize(1));
+        CaffeineCacheManager manager = new CaffeineCacheManager();
+        manager.registerCustomCache(
+                PRODUCT_CATEGORIES,
+                Caffeine.newBuilder().expireAfterWrite(PRODUCT_CATEGORIES_TTL).maximumSize(1).build());
+        manager.registerCustomCache(
+                PRODUCT_SEARCH,
+                Caffeine.newBuilder()
+                        .expireAfterWrite(PRODUCT_SEARCH_TTL)
+                        .maximumSize(PRODUCT_SEARCH_MAX_ENTRIES)
+                        .build());
         return new TransactionAwareCacheManagerProxy(manager);
     }
 }

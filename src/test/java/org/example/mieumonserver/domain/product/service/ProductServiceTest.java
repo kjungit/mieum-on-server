@@ -61,7 +61,8 @@ class ProductServiceTest {
                 productIngredientRepository,
                 nutritionRepository,
                 new IngredientService(ingredientRepository, ingredientAliasRepository),
-                foodQrImportService);
+                foodQrImportService,
+                new ProductSearchReader(productRepository));
     }
 
     @Test
