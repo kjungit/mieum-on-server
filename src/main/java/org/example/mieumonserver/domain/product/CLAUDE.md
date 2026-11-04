@@ -31,6 +31,7 @@
 | GET | `/api/products/categories` | 카테고리와 그 안의 제품 수 (기능정의서 v2 §2 "카테고리 조회") |
 
 - `category`는 코드가 아니라 자유 문자열이다(`PRODUCTS.category`). 별도 카테고리 마스터 테이블이 없으므로 목록은 실제 등록된 제품에서 `GROUP BY`로 만든다 — 제품이 하나도 없는 카테고리는 애초에 존재하지 않는다.
+- 목록은 `global/config/CacheConfig`의 `PRODUCT_CATEGORIES`에 10분 캐시된다. 제품을 추가·수정하는 메서드(`ProductService.create`/`update`, `FoodQrProductWriter.save`/`refresh`)가 커밋 뒤에 비우므로, 제품의 카테고리를 바꾸는 경로를 새로 만들면 거기에도 `@CacheEvict`를 건다.
 - 카테고리가 비어 있는 제품은 목록에서 제외한다. 푸드QR로 임포트한 제품은 카테고리가 없을 수 있는데, 이름 없는 카테고리를 화면에 노출할 이유가 없다.
 - 빈 문자열 파라미터(`?category=`)는 조건을 걸지 않은 것으로 본다. 프론트가 입력값을 비웠을 때 결과가 0건이 되면 안 된다.
 - `/api/products/categories`는 `/api/products/{productId}`와 같은 자리에 있지만, 매핑 우선순위는 선언 순서가 아니라 패턴의 구체성으로 정해져 리터럴 경로가 먼저 매칭된다. 이 경로 아래에 리터럴 세그먼트를 더 추가할 때도 같은 규칙이 적용된다.
