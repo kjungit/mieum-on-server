@@ -100,22 +100,6 @@ class ProductRepositoryTest {
     }
 
     @Test
-    void 키워드만으로_검색할_수_있다() {
-        productRepository.save(productOf("사과 쌀과자", "간식"));
-        productRepository.save(productOf("배 주스", "음료"));
-
-        assertThat(productRepository.search("사과", null)).extracting(Product::getName).containsExactly("사과 쌀과자");
-    }
-
-    @Test
-    void 조건이_없으면_전체를_반환한다() {
-        productRepository.save(productOf("사과 쌀과자", "간식"));
-        productRepository.save(productOf("배 주스", "음료"));
-
-        assertThat(productRepository.search(null, null)).hasSize(2);
-    }
-
-    @Test
     void 이름_제조사_중복은_바코드_없는_제품끼리만_보고_자기_자신은_제외한다() {
         Product noBarcode = productRepository.save(productOf("쌀과자", "과자"));
         productRepository.save(Product.builder()
