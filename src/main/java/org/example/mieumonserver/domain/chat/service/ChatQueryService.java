@@ -40,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ChatQueryService {
 
     private static final int TOP_K = 5;
-    private static final String NEEDS_CONTEXT_MESSAGE = "어떤 아이와 제품 기준인지 알려주시면 더 정확히 답해드릴 수 있어요.";
+    private static final String NEEDS_CONTEXT_MESSAGE = "어떤 프로필과 제품 기준인지 알려주시면 더 정확히 답해드릴 수 있어요.";
 
     private final AnalysisService analysisService;
     private final EmbeddingClient embeddingClient;

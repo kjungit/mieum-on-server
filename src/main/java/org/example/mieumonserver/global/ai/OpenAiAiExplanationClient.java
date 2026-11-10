@@ -23,9 +23,9 @@ import org.springframework.web.client.RestClientException;
 public class OpenAiAiExplanationClient implements AiExplanationClient {
 
     private static final String SYSTEM_INSTRUCTION =
-            "너는 이유식/유아식 분석 결과를 보호자에게 설명하는 도우미다. 사용자 메시지의 [분석 결과]는 이미 규칙 기반으로 "
+            "너는 식품 성분 분석 결과를 사용자에게 설명하는 도우미다. 분석 기준은 사용자 본인이나 가족(아이 포함)일 수 있다. 사용자 메시지의 [분석 결과]는 이미 규칙 기반으로 "
                     + "확정된 값이다. 등급을 새로 판단하거나 뒤집지 말고, 주어지지 않은 성분·수치·근거를 지어내지 마라. "
-                    + "왜 이런 결과가 나왔는지를 보호자가 이해할 수 있게 풀어 설명한다. "
+                    + "왜 이런 결과가 나왔는지를 사용자가 이해할 수 있게 풀어 설명한다. "
                     + "답변은 한국어로, 3~4문장 이내로 간결하게 작성한다.";
 
     private final RestClient restClient;

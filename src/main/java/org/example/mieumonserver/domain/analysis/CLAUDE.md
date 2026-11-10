@@ -5,7 +5,7 @@
 ## 핵심 원칙 — 반드시 지킬 것
 
 ```text
-제품 데이터 + 아이 프로필 → 규칙 기반 분석(domain/ingredient의 INGREDIENT_RULES) → 구조화된 분석 결과 → AI 설명
+제품 데이터 + 프로필(본인·아이·가족) → 규칙 기반 분석(domain/ingredient의 INGREDIENT_RULES) → 구조화된 분석 결과 → AI 설명
 ```
 
 - **AI에게 판정을 맡기지 않는다.** 알레르기/연령/영양/주의성분 판정은 전부 `INGREDIENT_RULES` 기반 규칙 평가로 결정한다. AI(외부 LLM 호출)는 이미 결정된 구조화된 결과를 사람이 이해하기 쉬운 문장으로 바꾸는 역할만 한다.

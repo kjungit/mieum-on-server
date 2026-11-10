@@ -20,6 +20,7 @@ import org.example.mieumonserver.domain.child.dto.response.ChildCautionIngredien
 import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
 import org.example.mieumonserver.domain.child.entity.AllergyStatus;
 import org.example.mieumonserver.domain.child.entity.Gender;
+import org.example.mieumonserver.domain.child.entity.ProfileRelation;
 import org.example.mieumonserver.domain.child.service.ChildAllergyService;
 import org.example.mieumonserver.domain.child.service.ChildCautionIngredientService;
 import org.example.mieumonserver.domain.child.service.ChildService;
@@ -432,7 +433,7 @@ class AnalysisServiceTest {
     void 트리거_제품의_카테고리가_없으면_후보를_조회하지_않고_빈_리스트를_반환한다() {
         Long triggerId = 100L;
         when(childService.getChild(USER_ID, CHILD_ID))
-                .thenReturn(new ChildResponse(CHILD_ID, "아이", LocalDate.now().minusMonths(12), 12, Gender.MALE));
+                .thenReturn(new ChildResponse(CHILD_ID, "아이", LocalDate.now().minusMonths(12), 12, Gender.MALE, ProfileRelation.CHILD));
         givenTriggerProduct(triggerId, null);
 
         List<ProductSummaryResponse> result = analysisService.recommendAlternatives(USER_ID, CHILD_ID, triggerId);
@@ -444,7 +445,7 @@ class AnalysisServiceTest {
     @Test
     void 소유하지_않은_아이로_대체_제품을_요청하면_예외다() {
         when(childService.getChild(USER_ID, CHILD_ID))
-                .thenThrow(new BusinessException(ErrorCode.ENTITY_NOT_FOUND, "아이를 찾을 수 없습니다."));
+                .thenThrow(new BusinessException(ErrorCode.ENTITY_NOT_FOUND, "프로필을 찾을 수 없습니다."));
 
         assertThatThrownBy(() -> analysisService.recommendAlternatives(USER_ID, CHILD_ID, 100L))
                 .isInstanceOf(BusinessException.class);
@@ -512,7 +513,8 @@ class AnalysisServiceTest {
     }
 
     private void givenChild(int ageMonths, List<ChildAllergyResponse> allergies) {
-        ChildResponse child = new ChildResponse(CHILD_ID, "아이", LocalDate.now().minusMonths(ageMonths), ageMonths, Gender.MALE);
+        ChildResponse child = new ChildResponse(
+                CHILD_ID, "아이", LocalDate.now().minusMonths(ageMonths), ageMonths, Gender.MALE, ProfileRelation.CHILD);
         when(childService.getChild(USER_ID, CHILD_ID)).thenReturn(child);
         when(childAllergyService.getAllergies(USER_ID, CHILD_ID)).thenReturn(allergies);
     }

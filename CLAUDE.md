@@ -25,7 +25,7 @@ mieum-on-server/
 │   ├── global/                    설정, 예외처리, 공통 응답 등 (CLAUDE.md 있음)
 │   └── domain/                    도메인별 패키지 (CLAUDE.md 있음)
 │       ├── user/                  회원 (CLAUDE.md)
-│       ├── child/                 아이 프로필 (CLAUDE.md)
+│       ├── child/                 프로필 — 본인·아이·가족 (CLAUDE.md)
 │       ├── product/               제품 (CLAUDE.md)
 │       ├── ingredient/            성분/분석규칙/근거 (CLAUDE.md)
 │       ├── ocr/                   원재료 촬영 (CLAUDE.md)
@@ -50,7 +50,7 @@ mieum-on/
 | 저장소 | 역할 | 호출하는 서버 API |
 |---|---|---|
 | `mieum-on-app` | 로그인·회원가입 화면, 토큰 저장(SecureStore)·재발급, WebView 셸, 카메라 | `/api/auth/*`(가입·로그인·재발급·로그아웃) |
-| `mieum-on-web` | 제품 검색·상세·분석, 비교, 원재료 촬영(업로드), 아이 관리, 마이페이지 | 그 밖의 거의 모든 API |
+| `mieum-on-web` | 제품 검색·상세·분석, 비교, 원재료 촬영(업로드), 프로필 관리, 마이페이지 | 그 밖의 거의 모든 API |
 
 두 프론트는 **브릿지 메시지**로 통신한다. 앱이 WebView에 access 토큰을 주입하고, 웹이 401을 받으면 앱에 알려 재발급받는 식이다.
 

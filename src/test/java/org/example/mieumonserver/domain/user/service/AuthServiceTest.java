@@ -3,11 +3,16 @@ package org.example.mieumonserver.domain.user.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
+import org.example.mieumonserver.domain.child.entity.Child;
+import org.example.mieumonserver.domain.child.entity.ProfileRelation;
+import org.example.mieumonserver.domain.child.repository.ChildRepository;
 import org.example.mieumonserver.domain.user.dto.request.LoginRequest;
 import org.example.mieumonserver.domain.user.dto.request.SignUpRequest;
 import org.example.mieumonserver.domain.user.dto.response.SignUpResponse;
@@ -22,6 +27,7 @@ import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -42,16 +48,22 @@ class AuthServiceTest {
     @Mock
     private JwtTokenProvider jwtTokenProvider;
 
+    @Mock
+    private ChildRepository childRepository;
+
+    private static final LocalDate ADULT_BIRTH_DATE = LocalDate.of(1990, 1, 1);
+
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, refreshTokenRepository, passwordEncoder, jwtTokenProvider);
+        authService = new AuthService(
+                userRepository, refreshTokenRepository, childRepository, passwordEncoder, jwtTokenProvider);
     }
 
     @Test
     void 회원가입에_성공하면_응답에_비밀번호가_포함되지_않는다() {
-        SignUpRequest request = new SignUpRequest("new@mieumon.com", "password1234", "닉네임");
+        SignUpRequest request = new SignUpRequest("new@mieumon.com", "password1234", "닉네임", ADULT_BIRTH_DATE);
         when(userRepository.existsByEmail(request.email())).thenReturn(false);
         when(passwordEncoder.encode(request.password())).thenReturn("encoded-password");
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
@@ -69,8 +81,44 @@ class AuthServiceTest {
     }
 
     @Test
+    void 회원가입하면_닉네임과_생년월일로_본인_프로필이_함께_만들어진다() {
+        SignUpRequest request = new SignUpRequest("new@mieumon.com", "password1234", "닉네임", ADULT_BIRTH_DATE);
+        when(userRepository.existsByEmail(request.email())).thenReturn(false);
+        when(passwordEncoder.encode(request.password())).thenReturn("encoded-password");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 7L);
+            return saved;
+        });
+
+        authService.signUp(request);
+
+        ArgumentCaptor<Child> captor = ArgumentCaptor.forClass(Child.class);
+        verify(childRepository).save(captor.capture());
+        Child self = captor.getValue();
+        assertThat(self.getUserId()).isEqualTo(7L);
+        assertThat(self.getName()).isEqualTo("닉네임");
+        assertThat(self.getBirthDate()).isEqualTo(ADULT_BIRTH_DATE);
+        assertThat(self.getRelation()).isEqualTo(ProfileRelation.SELF);
+    }
+
+    @Test
+    void 만_14세_미만은_회원가입할_수_없다() {
+        SignUpRequest request =
+                new SignUpRequest("kid@mieumon.com", "password1234", "닉네임", LocalDate.now().minusYears(14).plusDays(1));
+        when(userRepository.existsByEmail(request.email())).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.signUp(request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_INPUT_VALUE);
+        verify(userRepository, never()).save(any());
+        verify(childRepository, never()).save(any());
+    }
+
+    @Test
     void 이미_가입된_이메일이면_회원가입에_실패한다() {
-        SignUpRequest request = new SignUpRequest("dup@mieumon.com", "password1234", "닉네임");
+        SignUpRequest request = new SignUpRequest("dup@mieumon.com", "password1234", "닉네임", ADULT_BIRTH_DATE);
         when(userRepository.existsByEmail(request.email())).thenReturn(true);
 
         assertThatThrownBy(() -> authService.signUp(request))

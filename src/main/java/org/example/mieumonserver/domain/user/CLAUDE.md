@@ -52,4 +52,5 @@ UPDATE users SET role = 'ADMIN' WHERE email = '<운영자 이메일>';
 - **트랜잭션**: Service 클래스 레벨이 `@Transactional(readOnly = true)`다. 다른 빈의 쓰기 메서드(`AuthService.issueTokens` 등)를 호출하는 메서드는 **호출하는 쪽에서** `@Transactional`을 붙여야 한다 — 안 그러면 기본 전파(REQUIRED)로 readOnly 트랜잭션에 합류해 PostgreSQL이 INSERT를 거부한다(H2는 거부하지 않아 테스트에서 안 보일 수 있다).
 - 비밀번호는 `PasswordEncoder`(BCrypt)로 해시 후 저장. 평문 저장/평문 비교 금지. OAuth 전용 계정은 `password`가 `null`이므로 `AuthService.login()`은 이 경우를 명시적으로 `INVALID_CREDENTIALS`로 막는다.
 - `email`은 회원가입 시점에 유니크 검증(존재 여부 조회) 후 저장 — DB 유니크 제약과 애플리케이션 검증 둘 다 유지한다.
+- **회원가입은 생년월일을 받는다(`SignUpRequest.birthDate`)** — 두 가지 용도다. (1) 가입과 함께 본인(`SELF`) 프로필을 만든다(`domain/child`). 이름은 닉네임이고 나중에 프로필에서 고친다. 아이가 없는 사용자도 가입 직후 바로 분석을 받게 하려는 것이다. (2) 만 14세 미만은 가입을 거부한다(개인정보 보호법 제22조의2 — 법정대리인 동의 절차가 없다). `USERS`에는 생년월일을 저장하지 않는다 — 프로필이 가진다.
 - 회원가입/로그인/탈퇴는 루트 `CLAUDE.md`가 테스트를 우선하라고 명시한 핵심 영역이다. Service 로직 작성 시 단위 테스트를 함께 작성한다 (성공 케이스뿐 아니라 이메일 중복, 탈퇴 계정 재로그인 시도 등 예외 케이스 포함).
