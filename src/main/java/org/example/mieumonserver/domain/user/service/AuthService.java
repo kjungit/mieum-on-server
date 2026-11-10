@@ -1,8 +1,13 @@
 package org.example.mieumonserver.domain.user.service;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.Period;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import org.example.mieumonserver.domain.child.entity.Child;
+import org.example.mieumonserver.domain.child.entity.ProfileRelation;
+import org.example.mieumonserver.domain.child.repository.ChildRepository;
 import org.example.mieumonserver.domain.user.dto.request.LoginRequest;
 import org.example.mieumonserver.domain.user.dto.request.SignUpRequest;
 import org.example.mieumonserver.domain.user.dto.response.SignUpResponse;
@@ -23,33 +28,57 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AuthService {
 
+    /**
+     * 개인정보 보호법 제22조의2: 만 14세 미만 아동의 개인정보는 법정대리인 동의가 있어야 처리할 수 있다.
+     * 그 동의 절차가 아직 없어 가입 자체를 막는다. 생년월일을 받기 시작한 이유 중 하나다.
+     */
+    static final int MIN_SIGN_UP_AGE_YEARS = 14;
+
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final ChildRepository childRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
 
     public AuthService(
             UserRepository userRepository,
             RefreshTokenRepository refreshTokenRepository,
+            ChildRepository childRepository,
             PasswordEncoder passwordEncoder,
             JwtTokenProvider jwtTokenProvider) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
+        this.childRepository = childRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
     }
 
+    /**
+     * 가입과 동시에 본인(SELF) 프로필을 만든다 — 아이가 없는 사용자도 가입 직후 바로 분석을 받을 수 있어야
+     * 한다. 이름은 닉네임을 그대로 쓰고 나중에 프로필에서 고칠 수 있다. 소셜 로그인 가입은 생년월일을 받지
+     * 않아 여기를 거치지 않는다 — 그 경우 웹이 첫 진입에서 본인 프로필 등록을 안내한다.
+     */
     @Transactional
     public SignUpResponse signUp(SignUpRequest request) {
         if (userRepository.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
-        User user = User.builder()
+        if (Period.between(request.birthDate(), LocalDate.now()).getYears() < MIN_SIGN_UP_AGE_YEARS) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_INPUT_VALUE, "만 " + MIN_SIGN_UP_AGE_YEARS + "세 미만은 보호자 동의 없이 가입할 수 없어요.");
+        }
+        User user = userRepository.save(User.builder()
                 .email(request.email())
                 .password(passwordEncoder.encode(request.password()))
                 .nickname(request.nickname())
-                .build();
-        return SignUpResponse.from(userRepository.save(user));
+                .build());
+        childRepository.save(Child.builder()
+                .userId(user.getId())
+                .name(request.nickname())
+                .birthDate(request.birthDate())
+                .relation(ProfileRelation.SELF)
+                .build());
+        return SignUpResponse.from(user);
     }
 
     @Transactional

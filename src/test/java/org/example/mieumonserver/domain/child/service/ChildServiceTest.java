@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -16,6 +18,7 @@ import org.example.mieumonserver.domain.child.dto.request.ChildUpdateRequest;
 import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
 import org.example.mieumonserver.domain.child.entity.Child;
 import org.example.mieumonserver.domain.child.entity.Gender;
+import org.example.mieumonserver.domain.child.entity.ProfileRelation;
 import org.example.mieumonserver.domain.child.repository.ChildAllergyRepository;
 import org.example.mieumonserver.domain.child.repository.ChildCautionIngredientRepository;
 import org.example.mieumonserver.domain.child.repository.ChildRepository;
@@ -77,7 +80,7 @@ class ChildServiceTest {
     @Test
     void 아이를_등록하면_월령이_계산된_응답을_반환한다() {
         ChildRegisterRequest request =
-                new ChildRegisterRequest("아이", LocalDate.now().minusMonths(11), Gender.MALE);
+                new ChildRegisterRequest("아이", LocalDate.now().minusMonths(11), Gender.MALE, null);
         when(childRepository.save(any(Child.class))).thenAnswer(invocation -> {
             Child saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 1L);
@@ -90,6 +93,34 @@ class ChildServiceTest {
         assertThat(response.name()).isEqualTo("아이");
         assertThat(response.ageMonths()).isEqualTo(11);
         assertThat(response.gender()).isEqualTo(Gender.MALE);
+        assertThat(response.relation()).isEqualTo(ProfileRelation.CHILD);
+    }
+
+    @Test
+    void 본인_프로필이_이미_있으면_또_만들_수_없다() {
+        ChildRegisterRequest request =
+                new ChildRegisterRequest("나", LocalDate.of(1990, 1, 1), null, ProfileRelation.SELF);
+        when(childRepository.existsByUserIdAndRelation(10L, ProfileRelation.SELF)).thenReturn(true);
+
+        assertThatThrownBy(() -> childService.register(10L, request))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.DUPLICATE_RESOURCE);
+        verify(childRepository, never()).save(any());
+    }
+
+    @Test
+    void 프로필_목록은_본인이_맨_앞이고_나머지는_등록_순서다() {
+        Child second = Child.builder().userId(10L).name("둘째").birthDate(LocalDate.now().minusMonths(3)).build();
+        ReflectionTestUtils.setField(second, "id", 3L);
+        Child self = Child.builder()
+                .userId(10L).name("나").birthDate(LocalDate.of(1990, 1, 1)).relation(ProfileRelation.SELF).build();
+        ReflectionTestUtils.setField(self, "id", 2L);
+        Child first = Child.builder().userId(10L).name("첫째").birthDate(LocalDate.now().minusMonths(30)).build();
+        ReflectionTestUtils.setField(first, "id", 1L);
+        when(childRepository.findAllByUserId(10L)).thenReturn(List.of(second, self, first));
+
+        assertThat(childService.getMyChildren(10L)).extracting(ChildResponse::name).containsExactly("나", "첫째", "둘째");
     }
 
     @Test

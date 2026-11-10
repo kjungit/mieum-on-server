@@ -1,5 +1,6 @@
 package org.example.mieumonserver.domain.child.service;
 
+import java.util.Comparator;
 import java.util.List;
 import org.example.mieumonserver.domain.activity.repository.IntakeRecordRepository;
 import org.example.mieumonserver.domain.chat.repository.ChatAnswerCacheRepository;
@@ -7,6 +8,7 @@ import org.example.mieumonserver.domain.child.dto.request.ChildRegisterRequest;
 import org.example.mieumonserver.domain.child.dto.request.ChildUpdateRequest;
 import org.example.mieumonserver.domain.child.dto.response.ChildResponse;
 import org.example.mieumonserver.domain.child.entity.Child;
+import org.example.mieumonserver.domain.child.entity.ProfileRelation;
 import org.example.mieumonserver.domain.child.repository.ChildAllergyRepository;
 import org.example.mieumonserver.domain.child.repository.ChildCautionIngredientRepository;
 import org.example.mieumonserver.domain.child.repository.ChildRepository;
@@ -54,19 +56,30 @@ public class ChildService {
         this.imageStorage = imageStorage;
     }
 
+    /**
+     * 본인(SELF) 프로필은 회원당 하나다 — 둘이면 "나 기준"이 무엇인지 정해지지 않는다. DB에도 부분 유니크
+     * 인덱스(V18)가 있지만, 사용자에게 보여줄 메시지를 위해 먼저 확인한다.
+     */
     @Transactional
     public ChildResponse register(Long userId, ChildRegisterRequest request) {
+        ProfileRelation relation = request.relation() == null ? ProfileRelation.CHILD : request.relation();
+        if (relation == ProfileRelation.SELF && childRepository.existsByUserIdAndRelation(userId, ProfileRelation.SELF)) {
+            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "본인 프로필은 하나만 만들 수 있어요.");
+        }
         Child child = Child.builder()
                 .userId(userId)
                 .name(request.name())
                 .birthDate(request.birthDate())
                 .gender(request.gender())
+                .relation(relation)
                 .build();
         return toResponse(childRepository.save(child));
     }
 
+    /** 본인 프로필이 있으면 맨 앞에, 나머지는 등록 순서다 — 화면이 따로 정렬하지 않아도 되게 한다. */
     public List<ChildResponse> getMyChildren(Long userId) {
         return childRepository.findAllByUserId(userId).stream()
+                .sorted(Comparator.comparing((Child child) -> !child.isSelf()).thenComparing(Child::getId))
                 .map(this::toResponse)
                 .toList();
     }
@@ -127,9 +140,9 @@ public class ChildService {
     Child getOwnedChild(Long userId, Long childId) {
         Child child = childRepository
                 .findById(childId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.ENTITY_NOT_FOUND, "아이를 찾을 수 없습니다."));
+                .orElseThrow(() -> new BusinessException(ErrorCode.ENTITY_NOT_FOUND, "프로필을 찾을 수 없습니다."));
         if (!child.getUserId().equals(userId)) {
-            throw new BusinessException(ErrorCode.ENTITY_NOT_FOUND, "아이를 찾을 수 없습니다.");
+            throw new BusinessException(ErrorCode.ENTITY_NOT_FOUND, "프로필을 찾을 수 없습니다.");
         }
         return child;
     }

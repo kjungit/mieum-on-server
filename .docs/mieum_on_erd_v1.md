@@ -43,6 +43,7 @@ erDiagram
         varchar name
         date birth_date
         varchar gender "nullable, MALE/FEMALE, 선택 입력 — 기획서 v1 §11.1 이슈#8(변경)"
+        varchar relation_type "SELF/CHILD/FAMILY — 본인·아이·가족. SELF는 회원당 하나(부분 유니크). 기획서 §11.1 이슈#17, V18"
         timestamp created_at
         timestamp updated_at
     }
@@ -285,7 +286,7 @@ erDiagram
 | 테이블 | Phase | 비고 |
 |---|---|---|
 | USERS | P0 | **결정: 이메일 기준 자동 병합** — 소셜 로그인 이메일이 기존 계정과 같으면 `USER_OAUTH_ACCOUNTS`로 자동 연결한다 (기획서 v1 §11.1 이슈#1). 단, provider가 이메일 인증을 보장하지 않으면 자동 연결하지 않는다. `role`(USER/ADMIN)로 운영 데이터 쓰기 권한을 나눈다 |
-| CHILDREN | P0 | 월령은 저장하지 않고 `birth_date` 기준 매 요청 시 계산 (기능정의서 4.1 원칙 유지). **결정(변경): `gender`는 선택 입력으로 다시 포함한다** — 최초에는 분석 로직 미사용을 이유로 제외했으나 결정을 뒤집었다. 분석 로직에는 여전히 사용하지 않는다 (기획서 v1 §11.1 이슈#8) |
+| CHILDREN | P0 | **프로필** 테이블이다 — 본인·아이·가족(`relation_type`, 기획서 §11.1 이슈#17). 이름은 아이 전용이던 때의 것이고 바꾸지 않는다. 월령은 저장하지 않고 `birth_date` 기준 매 요청 시 계산 (기능정의서 4.1 원칙 유지). **결정(변경): `gender`는 선택 입력으로 다시 포함한다** — 최초에는 분석 로직 미사용을 이유로 제외했으나 결정을 뒤집었다. 분석 로직에는 여전히 사용하지 않는다 (기획서 v1 §11.1 이슈#8) |
 | CHILD_ALLERGIES | P0 | 원본 문서는 존재 유무만 암시하지만, 기능정의서 4.2는 "있음/없음/알 수 없음" 3단계를 명시 → `status` 컬럼 필수 |
 | INGREDIENTS | P0 | 제품보다 장기적 핵심 자산 (서비스개요 11장) |
 | INGREDIENT_ALIASES | P0 | 서비스개요 9장 "성분 alias 테이블" — 원본 데이터구성(10장)에는 누락되어 있었음 |

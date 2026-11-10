@@ -53,7 +53,7 @@ class AuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                         """
-                        {"email":"signup@mieumon.com","password":"password1234","nickname":"닉네임"}
+                        {"email":"signup@mieumon.com","password":"password1234","nickname":"닉네임","birthDate":"1990-01-01"}
                         """)
                 .exchange()
                 .assertThat()
@@ -71,7 +71,7 @@ class AuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                         """
-                        {"email":"invalid-email","password":"password1234","nickname":"닉네임"}
+                        {"email":"invalid-email","password":"password1234","nickname":"닉네임","birthDate":"1990-01-01"}
                         """)
                 .exchange()
                 .assertThat()
@@ -88,7 +88,7 @@ class AuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                         """
-                        {"email":"dup@mieumon.com","password":"password1234","nickname":"닉네임2"}
+                        {"email":"dup@mieumon.com","password":"password1234","nickname":"닉네임2","birthDate":"1990-01-01"}
                         """)
                 .exchange()
                 .assertThat()
@@ -242,7 +242,7 @@ class AuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                         """
-                        {"email":"%s","password":"password1234","nickname":"닉네임"}
+                        {"email":"%s","password":"password1234","nickname":"닉네임","birthDate":"1990-01-01"}
                         """
                                 .formatted(email))
                 .exchange()

@@ -109,7 +109,7 @@ class AuthLifecycleTest {
                 .post()
                 .uri("/api/auth/signup")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + EMAIL + "\",\"password\":\"" + PASSWORD + "\",\"nickname\":\"보호자\"}")
+                .content("{\"email\":\"" + EMAIL + "\",\"password\":\"" + PASSWORD + "\",\"nickname\":\"보호자\",\"birthDate\":\"1990-01-01\"}")
                 .exchange();
     }
 
