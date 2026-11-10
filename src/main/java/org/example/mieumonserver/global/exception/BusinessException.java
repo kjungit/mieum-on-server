@@ -20,7 +20,7 @@ public class BusinessException extends RuntimeException {
     }
 
     /**
-     * 외부 API 연동 클라이언트(Gemini/CLOVA/푸드QR 등)가 원인 예외를 흡수해 재던질 때 쓴다 —
+     * 외부 API 연동 클라이언트(OpenAI/CLOVA/푸드QR 등)가 원인 예외를 흡수해 재던질 때 쓴다 —
      * cause 없이 감싸면 실제 장애(타임아웃/4xx/5xx/파싱 오류)의 스택트레이스가 로그에서
      * 사라져 운영 중 원인 파악이 느려진다.
      */
@@ -38,5 +38,13 @@ public class BusinessException extends RuntimeException {
                 ? ErrorCode.EXTERNAL_API_UNAVAILABLE
                 : ErrorCode.EXTERNAL_API_ERROR;
         return new BusinessException(errorCode, message, cause);
+    }
+
+    /**
+     * 벤더 설정이 없어 등록된 {@code NotConfigured*} 클라이언트가 호출됐을 때 던진다. 외부 연동을
+     * 쓸 수 없는 상태라 503이고, {@code feature}("OCR", "카카오 로그인" 등)는 로그에 남는 메시지에만 쓰인다.
+     */
+    public static BusinessException notConfigured(String feature) {
+        return new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, feature + " 연동이 아직 설정되지 않았습니다.");
     }
 }

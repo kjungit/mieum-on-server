@@ -1,9 +1,11 @@
 package org.example.mieumonserver.domain.product.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.example.mieumonserver.domain.product.entity.Product;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,6 +21,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Optional<Product> findByBarcode(String barcode);
 
+    List<Product> findAllByBarcodeIn(Collection<String> barcodes);
+
     List<Product> findByCategoryAndIdNot(String category, Long id, Pageable pageable);
 
     /**
@@ -26,16 +30,18 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * 기존 검색과 동일하게 동작한다. category도 keyword처럼 대소문자를 가리지 않는다 —
      * 같은 요청 안에서 한쪽만 대소문자를 가리면 사용자가 이해하기 어렵다.
      *
-     * <p>keyword·category를 CAST하지 않으면 null일 때 PostgreSQL 드라이버가 타입을 bytea로 보내
-     * {@code lower(bytea)}가 없다는 오류로 실패한다(키워드나 카테고리 한쪽만으로 검색하면 500). H2는 이 문제가 없다.
+     * <p>파라미터를 {@code CAST(... AS String)}으로 감싼다. null을 넘기면 PostgreSQL이 타입을 bytea로 추론해
+     * {@code lower(bytea) does not exist}로 실패한다(키워드만 넣고 카테고리를 비운 평범한 검색이 그랬다).
+     * H2는 이 경우를 문제 삼지 않아 PostgreSQL에서만 드러난다.
      */
     @Query("SELECT p FROM Product p WHERE "
-            + "(:keyword IS NULL OR "
+            + "(CAST(:keyword AS String) IS NULL OR "
             + "  LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS String), '%')) OR "
             + "  LOWER(p.manufacturer) LIKE LOWER(CONCAT('%', CAST(:keyword AS String), '%')) OR "
             + "  LOWER(p.brand) LIKE LOWER(CONCAT('%', CAST(:keyword AS String), '%'))) "
-            + "AND (:category IS NULL OR LOWER(p.category) = LOWER(CAST(:category AS String)))")
-    List<Product> search(@Param("keyword") String keyword, @Param("category") String category);
+            + "AND (CAST(:category AS String) IS NULL OR LOWER(p.category) = LOWER(CAST(:category AS String)))")
+    Slice<Product> search(
+            @Param("keyword") String keyword, @Param("category") String category, Pageable pageable);
 
     /**
      * 카테고리가 비어 있는 제품은 목록에 넣지 않는다 — 푸드QR로 임포트한 제품은 카테고리가

@@ -61,7 +61,8 @@ class ProductServiceTest {
                 productIngredientRepository,
                 nutritionRepository,
                 new IngredientService(ingredientRepository, ingredientAliasRepository),
-                foodQrImportService);
+                foodQrImportService,
+                new ProductSearchReader(productRepository));
     }
 
     @Test
@@ -239,7 +240,19 @@ class ProductServiceTest {
         Product product = productOf(1L, "아기 과자", "8801234567890");
         when(productRepository.findByBarcode("8801234567890")).thenReturn(Optional.of(product));
 
-        List<ProductSummaryResponse> result = productService.list(null, "8801234567890", null);
+        List<ProductSummaryResponse> result = productService.list(null, "8801234567890", null, 0, 20).items();
+
+        assertThat(result).hasSize(1);
+        verify(foodQrImportService, never()).importByBarcode(any());
+    }
+
+    /** 카탈로그 동기화로 들어온 제품은 13자리로 저장돼 있다 — 0을 채운 14자리로 검색해도 찾아야 한다. */
+    @Test
+    void 바코드_앞의_0을_떼고_찾는다() {
+        Product product = productOf(1L, "아기 과자", "8801234567890");
+        when(productRepository.findByBarcode("8801234567890")).thenReturn(Optional.of(product));
+
+        List<ProductSummaryResponse> result = productService.list(null, "08801234567890", null, 0, 20).items();
 
         assertThat(result).hasSize(1);
         verify(foodQrImportService, never()).importByBarcode(any());
@@ -252,7 +265,7 @@ class ProductServiceTest {
         when(foodQrImportService.importByBarcode("9990000000000"))
                 .thenReturn(Optional.of(ProductSummaryResponse.from(imported)));
 
-        List<ProductSummaryResponse> result = productService.list(null, "9990000000000", null);
+        List<ProductSummaryResponse> result = productService.list(null, "9990000000000", null, 0, 20).items();
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).name()).isEqualTo("외부 제품");
@@ -263,7 +276,7 @@ class ProductServiceTest {
         when(productRepository.findByBarcode("9990000000001")).thenReturn(Optional.empty());
         when(foodQrImportService.importByBarcode("9990000000001")).thenReturn(Optional.empty());
 
-        List<ProductSummaryResponse> result = productService.list(null, "9990000000001", null);
+        List<ProductSummaryResponse> result = productService.list(null, "9990000000001", null, 0, 20).items();
 
         assertThat(result).isEmpty();
     }

@@ -1,6 +1,9 @@
 package org.example.mieumonserver.global.foodqr;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -23,7 +26,7 @@ import tools.jackson.databind.JsonNode;
  * 다르므로 혼동하지 않는다.
  *
  * <p><b>응답 파싱 주의</b>: {@code items.item}이 결과 0건이면 빈 문자열 {@code ""}, 1건이면
- * 객체, 다건이면 배열로 온다(포털 API의 XML→JSON 변환 특성) — Gemini 클라이언트처럼 고정된
+ * 객체, 다건이면 배열로 온다(포털 API의 XML→JSON 변환 특성) — OpenAI 클라이언트처럼 고정된
  * record로 역직렬화할 수 없어 {@link JsonNode}로 받아 직접 정규화한다.
  */
 @Component
@@ -31,6 +34,10 @@ import tools.jackson.databind.JsonNode;
 public class PortalFoodQrClient implements FoodQrClient {
 
     private static final int PAGE_SIZE = 100;
+    private static final String LIST_PATH = "/qr1001/F001";
+    // 전체가 2,500건 안팎(2026-10)이라 실제로는 25페이지쯤에서 끝난다. totalCount가 이상하게 오더라도
+    // 무한히 돌지 않게 막는 안전장치다.
+    private static final int MAX_CATALOG_PAGES = 1000;
 
     private final RestClient restClient;
     private final String accessKey;
@@ -47,15 +54,15 @@ public class PortalFoodQrClient implements FoodQrClient {
     public Optional<FoodQrProduct> findByBarcode(String barcode) {
         String normalizedBarcode = normalize(barcode);
 
-        List<JsonNode> listItems = items(call("/qr1001/F001", normalizedBarcode));
+        List<JsonNode> listItems = items(callByBarcode(LIST_PATH, normalizedBarcode));
         if (listItems.isEmpty()) {
             return Optional.empty();
         }
         JsonNode listItem = listItems.get(0);
 
-        List<JsonNode> ingredientItems = items(call("/qr1007/F007", normalizedBarcode));
-        List<JsonNode> nutritionItems = items(call("/qr1008/F008", normalizedBarcode));
-        List<JsonNode> allergyItems = items(call("/qr1009/F009", normalizedBarcode));
+        List<JsonNode> ingredientItems = items(callByBarcode("/qr1007/F007", normalizedBarcode));
+        List<JsonNode> nutritionItems = items(callByBarcode("/qr1008/F008", normalizedBarcode));
+        List<JsonNode> allergyItems = items(callByBarcode("/qr1009/F009", normalizedBarcode));
 
         String rawIngredientText =
                 ingredientItems.isEmpty() ? null : stripHtml(ingredientItems.get(0).path("prvwCn").asString(null));
@@ -90,10 +97,40 @@ public class PortalFoodQrClient implements FoodQrClient {
                 allergens,
                 nutrients,
                 totalContent,
-                totalContentUnit));
+                totalContentUnit,
+                date(listItem, "lastMdfcnDt")));
     }
 
-    private JsonNode call(String servicePath, String barcode) {
+    @Override
+    public List<FoodQrCatalogItem> listCatalog() {
+        List<FoodQrCatalogItem> catalog = new ArrayList<>();
+        for (int pageNo = 1; pageNo <= MAX_CATALOG_PAGES; pageNo++) {
+            JsonNode body = callPage(pageNo);
+            List<JsonNode> pageItems = items(body);
+            pageItems.stream()
+                    .map(item -> new FoodQrCatalogItem(
+                            item.path("brcdNo").asString(null),
+                            item.path("prdctNm").asString(null),
+                            item.path("bzentyNm").asString(null),
+                            item.path("foodTypeCdNm").asString(null),
+                            date(item, "lastMdfcnDt")))
+                    .forEach(catalog::add);
+            if (pageItems.size() < PAGE_SIZE || catalog.size() >= body.path("totalCount").asInt(0)) {
+                break;
+            }
+        }
+        return catalog;
+    }
+
+    private JsonNode callByBarcode(String servicePath, String barcode) {
+        return call(servicePath, "brcdNo", barcode);
+    }
+
+    private JsonNode callPage(int pageNo) {
+        return call(LIST_PATH, "pageNo", pageNo);
+    }
+
+    private JsonNode call(String servicePath, String paramName, Object paramValue) {
         JsonNode root;
         try {
             root = restClient
@@ -103,7 +140,7 @@ public class PortalFoodQrClient implements FoodQrClient {
                             .queryParam("accessKey", accessKey)
                             .queryParam("_type", "json")
                             .queryParam("numOfRows", PAGE_SIZE)
-                            .queryParam("brcdNo", barcode)
+                            .queryParam(paramName, paramValue)
                             .build())
                     .retrieve()
                     .body(JsonNode.class);
@@ -160,6 +197,19 @@ public class PortalFoodQrClient implements FoodQrClient {
         try {
             return new BigDecimal(text.trim());
         } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** {@code lastMdfcnDt}는 20251217 같은 숫자로 온다. 읽지 못하면 null — 동기화가 "바뀌었을 수 있음"으로 본다. */
+    private LocalDate date(JsonNode item, String field) {
+        String text = item.path(field).asString(null);
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text.trim(), DateTimeFormatter.BASIC_ISO_DATE);
+        } catch (DateTimeParseException e) {
             return null;
         }
     }

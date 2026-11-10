@@ -1,7 +1,7 @@
 package org.example.mieumonserver.global.ai;
 
 /**
- * 텍스트 임베딩 생성 추상화. 벤더(Gemini/OpenAI 등)가 정해지면 이 인터페이스의 구현체만
+ * 텍스트 임베딩 생성 추상화. 벤더를 바꾸려면 이 인터페이스의 구현체만
  * 추가하면 된다 — {@link AiExplanationClient}, {@code global.ocr.OcrClient}와 동일한 패턴.
  */
 public interface EmbeddingClient {

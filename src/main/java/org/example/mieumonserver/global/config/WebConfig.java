@@ -1,8 +1,10 @@
 package org.example.mieumonserver.global.config;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -24,7 +26,11 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        registry.addResourceHandler("/uploads/**").addResourceLocations(resourceLocation());
+        // 파일명이 UUID라 같은 URL의 내용은 바뀌지 않는다 — 앱이 한 번 받은 이미지를 다시 받지 않게
+        // 1년 immutable로 둔다. 삭제된 파일(탈퇴 파기)은 URL도 함께 사라지므로 오래 캐시돼도 문제없다.
+        registry.addResourceHandler("/uploads/**")
+                .addResourceLocations(resourceLocation())
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
     }
 
     /**

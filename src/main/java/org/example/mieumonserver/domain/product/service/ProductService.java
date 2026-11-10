@@ -19,6 +19,10 @@ import org.example.mieumonserver.domain.product.repository.ProductRepository;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.springframework.data.domain.PageRequest;
+import org.example.mieumonserver.global.common.SliceResponse;
+import org.example.mieumonserver.global.config.CacheConfig;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,24 +45,28 @@ public class ProductService {
     private final NutritionRepository nutritionRepository;
     private final IngredientService ingredientService;
     private final FoodQrImportService foodQrImportService;
+    private final ProductSearchReader productSearchReader;
 
     public ProductService(
             ProductRepository productRepository,
             ProductIngredientRepository productIngredientRepository,
             NutritionRepository nutritionRepository,
             IngredientService ingredientService,
-            FoodQrImportService foodQrImportService) {
+            FoodQrImportService foodQrImportService,
+            ProductSearchReader productSearchReader) {
         this.productRepository = productRepository;
         this.productIngredientRepository = productIngredientRepository;
         this.nutritionRepository = nutritionRepository;
         this.ingredientService = ingredientService;
         this.foodQrImportService = foodQrImportService;
+        this.productSearchReader = productSearchReader;
     }
 
     @Transactional
+    @CacheEvict(cacheNames = {CacheConfig.PRODUCT_CATEGORIES, CacheConfig.PRODUCT_SEARCH}, allEntries = true)
     public ProductSummaryResponse create(ProductCreateRequest request) {
         // 빈 문자열 바코드를 실제 바코드로 저장하면 두 번째 "바코드 없는" 제품부터 바코드 중복으로 막힌다.
-        String barcode = blankToNull(request.barcode());
+        String barcode = Product.normalizeBarcode(request.barcode());
         if (barcode != null && productRepository.existsByBarcode(barcode)) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "이미 등록된 바코드입니다.");
         }
@@ -90,22 +98,37 @@ public class ProductService {
      * Repository가 자기 트랜잭션으로 처리하고, 응답 변환은 지연 로딩 없는 기본 컬럼만 쓴다.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<ProductSummaryResponse> list(String keyword, String barcode, String category) {
-        if (barcode != null && !barcode.isBlank()) {
-            // 자체 DB에 없으면 푸드QR API로 조회 후 캐싱한다 — 실패해도 예외를 올리지 않고
-            // 기존 동작(빈 리스트)으로 폴백한다 (FoodQrImportService 참고).
-            return productRepository
-                    .findByBarcode(barcode)
-                    .map(product -> List.of(ProductSummaryResponse.from(product)))
-                    .orElseGet(() -> foodQrImportService
-                            .importByBarcode(barcode)
-                            .map(List::of)
-                            .orElseGet(List::of));
+    public SliceResponse<ProductSummaryResponse> list(
+            String keyword, String rawBarcode, String category, int page, int size) {
+        String barcode = Product.normalizeBarcode(rawBarcode);
+        if (barcode != null) {
+            return SliceResponse.of(findOrImportByBarcode(barcode), false);
         }
-        List<Product> products = productRepository.search(blankToNull(keyword), blankToNull(category));
-        return products.stream().map(ProductSummaryResponse::from).toList();
+        // 앞 페이지는 캐시된다(ProductSearchReader). 키가 겹치도록 빈 값과 size 상한을 여기서 맞춘다.
+        return productSearchReader.search(
+                blankToNull(keyword), blankToNull(category), page, Math.min(size, SliceResponse.MAX_SIZE));
     }
 
+    /**
+     * 자체 DB에 없으면 푸드QR API로 조회 후 캐싱한다 — 실패해도 예외를 올리지 않고 빈 리스트로 폴백한다
+     * (FoodQrImportService 참고). 바코드는 제품을 하나로 특정하므로 페이지를 나누지 않는다.
+     */
+    private List<ProductSummaryResponse> findOrImportByBarcode(String barcode) {
+        return productRepository
+                .findByBarcode(barcode)
+                .map(product -> List.of(ProductSummaryResponse.from(product)))
+                .orElseGet(() -> foodQrImportService
+                        .importByBarcode(barcode)
+                        .map(List::of)
+                        .orElseGet(List::of));
+    }
+
+    /**
+     * 홈 화면마다 호출되지만 결과는 제품이 추가·수정될 때만 바뀐다 — 제품 전체를 GROUP BY하는 쿼리라
+     * 부하 테스트에서 DB 시간 2위였다. {@link CacheConfig#PRODUCT_CATEGORIES}에 캐시하고, 제품을
+     * 바꾸는 메서드({@code create}/{@code update}, {@code FoodQrProductWriter})가 검색 캐시와 함께 커밋 뒤에 비운다.
+     */
+    @Cacheable(CacheConfig.PRODUCT_CATEGORIES)
     public List<ProductCategoryResponse> listCategories() {
         return productRepository.findCategoryCounts().stream()
                 .map(count -> new ProductCategoryResponse(count.getCategory(), count.getProductCount()))
@@ -150,9 +173,10 @@ public class ProductService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = {CacheConfig.PRODUCT_CATEGORIES, CacheConfig.PRODUCT_SEARCH}, allEntries = true)
     public ProductSummaryResponse update(Long productId, ProductUpdateRequest request) {
         Product product = getProduct(productId);
-        String barcode = blankToNull(request.barcode());
+        String barcode = Product.normalizeBarcode(request.barcode());
         if (barcode != null
                 && !barcode.equals(product.getBarcode())
                 && productRepository.existsByBarcode(barcode)) {

@@ -1,5 +1,6 @@
 package org.example.mieumonserver.domain.product.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.assertj.MockMvcTester.create;
@@ -144,7 +145,7 @@ class ProductControllerTest {
                 .assertThat()
                 .hasStatus(200)
                 .bodyJson()
-                .extractingPath("$.data.length()")
+                .extractingPath("$.data.items.length()")
                 .isEqualTo(1);
 
         mvcTester
@@ -155,7 +156,7 @@ class ProductControllerTest {
                 .assertThat()
                 .hasStatus(200)
                 .bodyJson()
-                .extractingPath("$.data.length()")
+                .extractingPath("$.data.items.length()")
                 .isEqualTo(1);
 
         mvcTester
@@ -279,6 +280,26 @@ class ProductControllerTest {
     }
 
     @Test
+    void 검색_결과를_페이지로_나누고_다음_페이지가_있는지_알려준다() throws Exception {
+        createProduct("8803000000011", "페이지과자 가", "과자");
+        createProduct("8803000000012", "페이지과자 나", "과자");
+        createProduct("8803000000013", "페이지과자 다", "과자");
+
+        MvcTestResult first = getWithToken("/api/products?keyword=페이지과자&size=2");
+        MvcTestResult second = getWithToken("/api/products?keyword=페이지과자&size=2&page=1");
+
+        first.assertThat().bodyJson().extractingPath("$.data.items.length()").isEqualTo(2);
+        first.assertThat().bodyJson().extractingPath("$.data.hasNext").isEqualTo(true);
+        second.assertThat().bodyJson().extractingPath("$.data.items[0].name").isEqualTo("페이지과자 다");
+        second.assertThat().bodyJson().extractingPath("$.data.hasNext").isEqualTo(false);
+    }
+
+    @Test
+    void 음수_페이지는_400이다() {
+        assertThat(getWithToken("/api/products?page=-1")).hasStatus(400);
+    }
+
+    @Test
     void 카테고리로_제품_목록을_거를_수_있다() throws Exception {
         createProduct("8803000000005", "쌀과자", "과자");
         createProduct("8803000000006", "사과주스", "음료");
@@ -286,8 +307,8 @@ class ProductControllerTest {
         MvcTestResult result = getWithToken("/api/products?category=과자");
 
         result.assertThat().hasStatus(200);
-        result.assertThat().bodyJson().extractingPath("$.data.length()").isEqualTo(1);
-        result.assertThat().bodyJson().extractingPath("$.data[0].name").isEqualTo("쌀과자");
+        result.assertThat().bodyJson().extractingPath("$.data.items.length()").isEqualTo(1);
+        result.assertThat().bodyJson().extractingPath("$.data.items[0].name").isEqualTo("쌀과자");
     }
 
     @Test
@@ -298,8 +319,8 @@ class ProductControllerTest {
 
         MvcTestResult result = getWithToken("/api/products?category=과자&keyword=쌀");
 
-        result.assertThat().bodyJson().extractingPath("$.data.length()").isEqualTo(1);
-        result.assertThat().bodyJson().extractingPath("$.data[0].name").isEqualTo("쌀과자");
+        result.assertThat().bodyJson().extractingPath("$.data.items.length()").isEqualTo(1);
+        result.assertThat().bodyJson().extractingPath("$.data.items[0].name").isEqualTo("쌀과자");
     }
 
     @Test
@@ -310,7 +331,7 @@ class ProductControllerTest {
         getWithToken("/api/products?category=&keyword=")
                 .assertThat()
                 .bodyJson()
-                .extractingPath("$.data.length()")
+                .extractingPath("$.data.items.length()")
                 .isEqualTo(1);
     }
 
@@ -325,7 +346,8 @@ class ProductControllerTest {
                 List.of(),
                 List.of(new FoodQrNutrient("열량", BigDecimal.valueOf(100), "kcal")),
                 BigDecimal.valueOf(90),
-                "g");
+                "g",
+                null);
         when(foodQrClient.findByBarcode(any())).thenReturn(Optional.of(data));
 
         mvcTester
@@ -336,7 +358,7 @@ class ProductControllerTest {
                 .assertThat()
                 .hasStatus(200)
                 .bodyJson()
-                .extractingPath("$.data[0].name")
+                .extractingPath("$.data.items[0].name")
                 .isEqualTo("외부 조회 제품");
     }
 

@@ -64,13 +64,13 @@ class FoodQrImportConcurrencyTest {
     void 자체_DB에_없는_바코드는_임포트해서_목록으로_돌려준다() {
         when(foodQrClient.findByBarcode(BARCODE)).thenReturn(Optional.of(foodQrProduct()));
 
-        List<ProductSummaryResponse> result = productService.list(null, BARCODE, null);
+        List<ProductSummaryResponse> result = productService.list(null, BARCODE, null, 0, 20).items();
 
         assertThat(result).hasSize(1);
         assertThat(productRepository.findByBarcode(BARCODE)).isPresent();
     }
 
     private FoodQrProduct foodQrProduct() {
-        return new FoodQrProduct("푸드QR 제품", "제조사", null, "ext-1", "", List.of(), List.of(), null, null);
+        return new FoodQrProduct("푸드QR 제품", "제조사", null, "ext-1", "", List.of(), List.of(), null, null, null);
     }
 }
