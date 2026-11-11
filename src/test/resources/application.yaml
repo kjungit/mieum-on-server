@@ -31,3 +31,6 @@ app:
     enabled: false
   data-retention:
     withdrawn-user-days: 365
+  rate-limit:
+    # 테스트는 같은 IP·사용자로 로그인을 수십 번 한다. 제한 자체는 RateLimitFilterTest가 따로 검증한다.
+    enabled: false

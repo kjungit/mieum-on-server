@@ -12,6 +12,7 @@ import org.example.mieumonserver.domain.analysis.entity.AiExplanation;
 import org.example.mieumonserver.domain.analysis.repository.AiExplanationRepository;
 import org.example.mieumonserver.domain.analysis.util.AnalysisHasher;
 import org.example.mieumonserver.global.ai.AiExplanationClient;
+import org.example.mieumonserver.domain.analysis.util.AnalysisSubject;
 import org.example.mieumonserver.global.ai.AiExplanationPrompt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -82,7 +83,7 @@ public class AiExplanationService {
     }
 
     private AiExplanationPrompt buildPrompt(AnalysisResponse analysis) {
-        return new AiExplanationPrompt(
+        return new AiExplanationPrompt(AnalysisSubject.describe(analysis.childName(), analysis.profileRelation(), analysis.age().childAgeMonths()), 
                 analysis.productName(),
                 analysis.overallGrade().name(),
                 analysis.needsReview(),
@@ -95,12 +96,12 @@ public class AiExplanationService {
                         .toList());
     }
 
-    /** 보호자 지정 주의 성분은 규칙 기반 주의 성분과 구분되도록 표시를 붙여 함께 넘긴다. */
+    /** 사용자가 직접 지정한 주의 성분은 규칙 기반 주의 성분과 구분되도록 표시를 붙여 함께 넘긴다. */
     private List<String> cautionWarnings(AnalysisResponse analysis) {
         List<String> warnings = new ArrayList<>();
         analysis.cautionFindings().forEach(finding -> warnings.add(finding.ingredientName()));
         analysis.parentCautionFindings()
-                .forEach(finding -> warnings.add(finding.ingredientName() + "(보호자 지정 주의 성분)"));
+                .forEach(finding -> warnings.add(finding.ingredientName() + "(사용자가 직접 지정한 주의 성분)"));
         return warnings;
     }
 

@@ -57,8 +57,11 @@ public class ErrorResponse {
                     .toList();
         }
 
+        // 비밀번호는 검증에 실패해도 원문을 응답에 되돌려주지 않는다 — 프록시·클라이언트 로그에 남을 수 있다.
+        private static final java.util.Set<String> MASKED_FIELDS = java.util.Set.of("password", "currentPassword", "newPassword");
+
         private static ValidationError from(FieldError fieldError) {
-            String value = fieldError.getRejectedValue() == null
+            String value = fieldError.getRejectedValue() == null || MASKED_FIELDS.contains(fieldError.getField())
                     ? ""
                     : fieldError.getRejectedValue().toString();
             return new ValidationError(fieldError.getField(), value, fieldError.getDefaultMessage());

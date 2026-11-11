@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.JsonNode;
 
@@ -130,6 +131,10 @@ public class PortalFoodQrClient implements FoodQrClient {
         return call(LIST_PATH, "pageNo", pageNo);
     }
 
+    private String redactAccessKey(String message) {
+        return message == null ? null : message.replace(accessKey, "***");
+    }
+
     private JsonNode call(String servicePath, String paramName, Object paramValue) {
         JsonNode root;
         try {
@@ -144,6 +149,10 @@ public class PortalFoodQrClient implements FoodQrClient {
                             .build())
                     .retrieve()
                     .body(JsonNode.class);
+        } catch (ResourceAccessException e) {
+            // 연결 실패·타임아웃 메시지에는 accessKey가 든 전체 URL이 들어 있다 — 키를 지운 예외로 바꿔 던져 로그에 남지 않게 한다.
+            throw BusinessException.externalApiFailure(
+                    "푸드QR 조회에 실패했습니다.", new ResourceAccessException(redactAccessKey(e.getMessage())));
         } catch (RestClientException e) {
             throw BusinessException.externalApiFailure("푸드QR 조회에 실패했습니다.", e);
         }

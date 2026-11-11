@@ -1,7 +1,11 @@
 package org.example.mieumonserver.global.security;
 
 import org.example.mieumonserver.global.security.jwt.JwtAuthenticationFilter;
+import org.example.mieumonserver.global.ratelimit.RateLimitFilter;
+import org.example.mieumonserver.global.ratelimit.RateLimitProperties;
 import org.example.mieumonserver.global.security.jwt.JwtTokenProvider;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -15,6 +19,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfigurationSource;
 
 @Configuration
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class SecurityConfig {
 
     private static final String ADMIN = "ADMIN";
@@ -38,16 +43,22 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
     private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
     private final CorsConfigurationSource corsConfigurationSource;
+    private final RateLimitProperties rateLimitProperties;
+    private final ObjectMapper objectMapper;
 
     public SecurityConfig(
             JwtTokenProvider jwtTokenProvider,
             JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint,
             JwtAccessDeniedHandler jwtAccessDeniedHandler,
-            CorsConfigurationSource corsConfigurationSource) {
+            CorsConfigurationSource corsConfigurationSource,
+            RateLimitProperties rateLimitProperties,
+            ObjectMapper objectMapper) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.jwtAuthenticationEntryPoint = jwtAuthenticationEntryPoint;
         this.jwtAccessDeniedHandler = jwtAccessDeniedHandler;
         this.corsConfigurationSource = corsConfigurationSource;
+        this.rateLimitProperties = rateLimitProperties;
+        this.objectMapper = objectMapper;
     }
 
     @Bean
@@ -78,6 +89,10 @@ public class SecurityConfig {
                         .accessDeniedHandler(jwtAccessDeniedHandler))
                 .addFilterBefore(
                         new JwtAuthenticationFilter(jwtTokenProvider), UsernamePasswordAuthenticationFilter.class);
+        if (rateLimitProperties.enabled()) {
+            // JWT 필터 뒤 — 인증된 요청은 사용자별로 세야 한다.
+            http.addFilterAfter(new RateLimitFilter(rateLimitProperties, objectMapper), JwtAuthenticationFilter.class);
+        }
         return http.build();
     }
 }

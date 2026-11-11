@@ -63,6 +63,14 @@ app:
     withdrawn-user-days: ${APP_WITHDRAWN_USER_RETENTION_DAYS:365}
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://10.0.2.2:3000}
+  rate-limit:
+    # 분당 허용 횟수. 외부 API 비용이 드는 경로는 사용자별, 로그인·가입은 IP별(global/ratelimit). 인스턴스 1대 전제.
+    enabled: ${APP_RATE_LIMIT_ENABLED:true}
+    auth-per-minute: 10
+    chat-per-minute: 20
+    explanation-per-minute: 30
+    ocr-per-minute: 10
+    barcode-per-minute: 30
 
 ai:
   vendor: ${AI_VENDOR:none} # none | openai

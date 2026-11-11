@@ -45,7 +45,7 @@ class OpenAiChatCompletionClientTest {
     }
 
     private static ChatPrompt knowledgeQuestion(String question) {
-        return new ChatPrompt(question, false, null, false, List.of(), List.of(), List.of(), List.of());
+        return new ChatPrompt(null, question, false, null, false, List.of(), List.of(), List.of(), List.of());
     }
 
     @Test
@@ -73,7 +73,7 @@ class OpenAiChatCompletionClientTest {
                 .andExpect(jsonPath("$.messages[1].content").value(not(containsString("종합 등급:"))))
                 .andRespond(withSuccess(reply("답변"), MediaType.APPLICATION_JSON));
 
-        client.answer(new ChatPrompt("질문", false, "WARNING", true, List.of("대두"), List.of(), List.of(), List.of()));
+        client.answer(new ChatPrompt(null, "질문", false, "WARNING", true, List.of("대두"), List.of(), List.of(), List.of()));
 
         server.verify();
     }
@@ -86,7 +86,7 @@ class OpenAiChatCompletionClientTest {
                 .andExpect(jsonPath("$.messages[1].content").value(containsString("출처: 식약처")))
                 .andRespond(withSuccess(reply("답변"), MediaType.APPLICATION_JSON));
 
-        client.answer(new ChatPrompt(
+        client.answer(new ChatPrompt(null, 
                 "질문",
                 true,
                 "WARNING",

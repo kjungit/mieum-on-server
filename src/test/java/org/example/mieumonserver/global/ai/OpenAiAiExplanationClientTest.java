@@ -38,7 +38,7 @@ class OpenAiAiExplanationClientTest {
     }
 
     private static AiExplanationPrompt warningPrompt() {
-        return new AiExplanationPrompt(
+        return new AiExplanationPrompt("아이 서준(14개월)", 
                 "오늘밥상 파채양념",
                 "WARNING",
                 true,
@@ -86,7 +86,7 @@ class OpenAiAiExplanationClientTest {
                 .andRespond(withSuccess(REPLY, MediaType.APPLICATION_JSON));
 
         client.explain(
-                new AiExplanationPrompt("제품", "SAFE", false, List.of(), List.of(), List.of(), List.of(), List.of()));
+                new AiExplanationPrompt("아이 서준(14개월)", "제품", "SAFE", false, List.of(), List.of(), List.of(), List.of(), List.of()));
 
         server.verify();
     }

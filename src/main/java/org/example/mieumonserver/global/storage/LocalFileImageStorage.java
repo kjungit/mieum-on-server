@@ -10,7 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -33,13 +32,23 @@ public class LocalFileImageStorage implements ImageStorage {
     public String upload(MultipartFile file) {
         try {
             Files.createDirectories(localDir);
-            String extension = StringUtils.getFilenameExtension(file.getOriginalFilename());
-            String filename = UUID.randomUUID() + (extension != null ? "." + extension : "");
+            // 확장자는 요청 파일명이 아니라 실제 바이트로 정한다(ImageFormat) — 파일명을 믿으면 .html로 저장돼 서빙될 수 있다.
+            ImageFormat format = ImageFormat.detect(readHeader(file));
+            if (format == null) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "지원하지 않는 이미지 형식입니다. (JPEG, PNG, WebP, HEIC)");
+            }
+            String filename = UUID.randomUUID() + "." + format.extension();
             Path target = localDir.resolve(filename);
             file.transferTo(target);
             return URL_PREFIX + filename;
         } catch (IOException | IllegalStateException e) {
             throw new BusinessException(ErrorCode.INTERNAL_SERVER_ERROR, "이미지 저장에 실패했습니다.");
+        }
+    }
+
+    private static byte[] readHeader(MultipartFile file) throws IOException {
+        try (var in = file.getInputStream()) {
+            return in.readNBytes(ImageFormat.HEADER_LENGTH);
         }
     }
 

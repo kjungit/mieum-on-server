@@ -7,6 +7,8 @@ import java.util.List;
  * domain/analysis가 자신의 구조화된 분석 결과를 이 레코드로 변환해서 넘긴다.
  */
 public record AiExplanationPrompt(
+        /** 누구 기준의 분석인지 — 예: "사용자 본인(만 35세)", "아이 서준(14개월)". */
+        String subject,
         String productName,
         String overallGrade,
         boolean needsReview,

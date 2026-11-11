@@ -37,6 +37,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 @ExtendWith(MockitoExtension.class)
 class RawIngredientScanServiceTest {
 
+    // 실제 JPEG 시그니처 — 서비스가 바이트로 이미지 형식을 확인한다(ImageFormat).
+    private static final byte[] JPEG_BYTES = new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1};
+
     private static final Long USER_ID = 10L;
 
     @Mock
@@ -73,7 +76,7 @@ class RawIngredientScanServiceTest {
 
     @Test
     void 매칭과_미매칭이_섞인_스캔을_생성한다() {
-        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "data".getBytes());
+        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", JPEG_BYTES);
         when(imageStorage.upload(image)).thenReturn("/uploads/raw.jpg");
         when(ocrClient.extractText(image)).thenReturn("정제수, 우유, XX농축액");
         when(ingredientService.ingredientIdLookup()).thenReturn(Map.of("우유", 1L));
@@ -96,7 +99,7 @@ class RawIngredientScanServiceTest {
 
     @Test
     void childId가_있으면_소유권을_검증한다() {
-        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "data".getBytes());
+        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", JPEG_BYTES);
         when(imageStorage.upload(image)).thenReturn("/uploads/raw.jpg");
         when(ocrClient.extractText(image)).thenReturn("");
         when(ingredientService.ingredientIdLookup()).thenReturn(Map.of());
@@ -113,7 +116,7 @@ class RawIngredientScanServiceTest {
 
     @Test
     void OCR이_실패하면_이미지를_업로드하지_않는다() {
-        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "data".getBytes());
+        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", JPEG_BYTES);
         when(ocrClient.extractText(image))
                 .thenThrow(new BusinessException(ErrorCode.EXTERNAL_API_ERROR, "OCR 실패"));
 
@@ -124,7 +127,7 @@ class RawIngredientScanServiceTest {
 
     @Test
     void 업로드_후_DB_저장이_실패하면_올린_이미지를_지운다() {
-        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "data".getBytes());
+        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", JPEG_BYTES);
         when(ocrClient.extractText(image)).thenReturn("우유");
         when(ingredientService.ingredientIdLookup()).thenReturn(Map.of());
         when(imageStorage.upload(image)).thenReturn("/uploads/raw.jpg");
@@ -223,5 +226,16 @@ class RawIngredientScanServiceTest {
                 .build();
         ReflectionTestUtils.setField(scan, "id", id);
         return scan;
+    }
+
+    @Test
+    void Content_Type이_이미지여도_실제_바이트가_이미지가_아니면_거부한다() {
+        MockMultipartFile html = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "<html>x</html>".getBytes());
+
+        assertThatThrownBy(() -> rawIngredientScanService.create(USER_ID, null, html))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_INPUT_VALUE);
+        verify(ocrClient, never()).extractText(any());
     }
 }

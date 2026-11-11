@@ -24,8 +24,10 @@ import org.example.mieumonserver.domain.product.entity.NutritionBasis;
  * 쪽이 맞다. 알레르기 안전이 핵심인 서비스에서 틀린 '괜찮음'보다 틀린 '주의'가 더 해롭지는 않지만,
  * 근거 없는 판정은 분석 결과 전체의 신뢰를 깎는다.
  *
- * <p>푸드QR로 임포트한 제품은 영양정보가 총 내용량당(PER_TOTAL) 기준이라 PER_100G/PER_SERVING
- * 임계치가 전부 걸리지 않고, 영양성분/열량 비율인 PER_100KCAL 임계치만 적용된다.
+ * <p>푸드QR로 임포트한 제품은 영양정보가 총 내용량당(PER_TOTAL) 기준이다. 총 내용량이 g/ml로 있으면
+ * {@code 값 × 100 / 총 내용량}으로 100g당 값을 유도해 PER_100G 임계치와 비교한다 — 분모가 같은 단위라
+ * 환산이 정확하다. 이걸 하지 않으면 36개월 이상(성인 포함) 임계치는 PER_100G/PER_SERVING뿐이라 푸드QR
+ * 제품 전부가 "평가 못 함"이 된다(출시 전 점검에서 발견). PER_SERVING은 1회 제공량을 알 수 없어 유도하지 않는다.
  *
  * <p><b>같은 영양소는 finding을 하나만 낸다.</b> 같은 근거(WHO 이유보충식 모델 등)를 분모가
  * 다른 두 임계치(PER_100KCAL/PER_100G)로 함께 시드해둔 경우, 두 분모 모두에 해당하는 제품은
@@ -102,7 +104,7 @@ public final class NutritionEvaluator {
         }
         return switch (basis) {
             case PER_100KCAL -> perHundredKcal(amount, nutrition.calories());
-            case PER_100G -> nutrition.basis() == NutritionBasis.PER_100G ? amount : null;
+            case PER_100G -> perHundredGrams(amount, nutrition);
             case PER_SERVING -> nutrition.basis() == NutritionBasis.PER_SERVING ? amount : null;
         };
     }
@@ -112,6 +114,29 @@ public final class NutritionEvaluator {
             case SODIUM -> nutrition.sodium();
             case SUGAR -> nutrition.sugar();
         };
+    }
+
+    /** 100g 기준 표기는 그대로, 총 내용량(g/ml) 기준 표기는 100g당으로 환산한다. 그 밖에는 비교하지 않는다. */
+    private static BigDecimal perHundredGrams(BigDecimal amount, NutritionResponse nutrition) {
+        if (nutrition.basis() == NutritionBasis.PER_100G) {
+            return amount;
+        }
+        if (nutrition.basis() == NutritionBasis.PER_TOTAL
+                && nutrition.totalContent() != null
+                && nutrition.totalContent().signum() > 0
+                && isGramOrMilliliter(nutrition.totalContentUnit())) {
+            return amount.multiply(HUNDRED).divide(nutrition.totalContent(), RATIO_PRECISION);
+        }
+        return null;
+    }
+
+    /** 푸드QR은 단위를 "g"/"ml"로 준다. 밀도를 모르니 ml은 g과 같다고 본다(음료는 거의 1). */
+    private static boolean isGramOrMilliliter(String unit) {
+        if (unit == null) {
+            return false;
+        }
+        String normalized = unit.trim().toLowerCase();
+        return normalized.equals("g") || normalized.equals("ml") || normalized.equals("㎖") || normalized.equals("㎖");
     }
 
     /**

@@ -15,6 +15,7 @@ public enum ErrorCode {
     DUPLICATE_RESOURCE(HttpStatus.CONFLICT, "C004", "이미 존재하는 리소스입니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "C005", "서버 내부 오류가 발생했습니다."),
     PAYLOAD_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "C006", "업로드할 수 있는 파일 크기를 초과했습니다."),
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "C007", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요."),
 
     // 외부 연동 (E0xx) — 500과 나눠서 클라이언트가 "잠시 후 다시 시도"를 안내할 수 있게 한다(기획서 v1 §11.1 이슈#15).
     // 외부가 오류로 응답했거나 응답을 해석하지 못한 경우

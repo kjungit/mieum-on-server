@@ -166,12 +166,38 @@ class NutritionEvaluatorTest {
     }
 
     @Test
-    void 분모가_다르면_평가한_영양소에_들어가지_않는다() {
+    void 총_내용량_기준_표기는_100g당으로_환산해_비교한다() {
+        // 200g 제품에 나트륨 1,500mg → 100g당 750mg. 푸드QR 제품은 전부 이 표기라, 환산하지 않으면 성인 임계치가 한 건도 안 걸린다.
         NutritionResponse perTotal = new NutritionResponse(
-                NutritionBasis.PER_TOTAL, null, null, null, null, null, BigDecimal.valueOf(10), BigDecimal.valueOf(90), "g");
+                NutritionBasis.PER_TOTAL, null, null, null, null, null, BigDecimal.valueOf(1500), BigDecimal.valueOf(200), "g");
 
-        assertThat(NutritionEvaluator.evaluatedNutrients(perTotal, AGE_12_MONTHS, List.of(sodiumPer100g(50))))
-                .isEmpty();
+        List<NutritionFindingResponse> findings =
+                NutritionEvaluator.evaluate(perTotal, AGE_12_MONTHS, List.of(sodiumPer100g(600)));
+
+        assertThat(findings).hasSize(1);
+        assertThat(findings.get(0).measuredValue()).isEqualByComparingTo("750");
+        assertThat(NutritionEvaluator.evaluatedNutrients(perTotal, AGE_12_MONTHS, List.of(sodiumPer100g(600))))
+                .containsExactly(Nutrient.SODIUM);
+    }
+
+    @Test
+    void 총_내용량_단위가_g_ml이_아니거나_0이면_환산하지_않는다() {
+        NutritionResponse perPiece = new NutritionResponse(
+                NutritionBasis.PER_TOTAL, null, null, null, null, null, BigDecimal.valueOf(1500), BigDecimal.valueOf(2), "개");
+        NutritionResponse zero = new NutritionResponse(
+                NutritionBasis.PER_TOTAL, null, null, null, null, null, BigDecimal.valueOf(1500), BigDecimal.ZERO, "g");
+
+        assertThat(NutritionEvaluator.evaluatedNutrients(perPiece, AGE_12_MONTHS, List.of(sodiumPer100g(600)))).isEmpty();
+        assertThat(NutritionEvaluator.evaluatedNutrients(zero, AGE_12_MONTHS, List.of(sodiumPer100g(600)))).isEmpty();
+    }
+
+    @Test
+    void 총_내용량_기준_표기는_1회_제공량_임계치와는_비교하지_않는다() {
+        NutritionResponse perTotal = new NutritionResponse(
+                NutritionBasis.PER_TOTAL, null, null, null, null, null, BigDecimal.valueOf(1500), BigDecimal.valueOf(200), "g");
+        NutritionThreshold perServing = threshold(Nutrient.SODIUM, ThresholdBasis.PER_SERVING, 0, 36, 600);
+
+        assertThat(NutritionEvaluator.evaluatedNutrients(perTotal, AGE_12_MONTHS, List.of(perServing))).isEmpty();
     }
 
     @Test

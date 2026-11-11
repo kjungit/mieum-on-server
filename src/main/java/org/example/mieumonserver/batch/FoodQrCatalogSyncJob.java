@@ -39,7 +39,8 @@ public class FoodQrCatalogSyncJob {
                     result.catalogSize(), result.refreshed(), result.outdated(), result.imported(), result.missing(),
                     result.failed(), result.remaining());
         } catch (BusinessException e) {
-            log.warn("푸드QR 카탈로그 동기화 실패 — 목록을 받지 못했습니다: {}", e.getMessage(), e);
+            // cause(ResourceAccessException)의 메시지에 요청 URL이 통째로 들어 있어 스택트레이스를 찍지 않는다.
+            log.warn("푸드QR 카탈로그 동기화 실패 — 목록을 받지 못했습니다: {}", e.getMessage());
         }
     }
 }

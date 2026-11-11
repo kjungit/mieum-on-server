@@ -12,6 +12,7 @@ import org.example.mieumonserver.domain.analysis.dto.response.AnalysisResponse;
 import org.example.mieumonserver.domain.analysis.dto.response.EvidenceResponse;
 import org.example.mieumonserver.domain.analysis.service.AnalysisService;
 import org.example.mieumonserver.domain.analysis.util.AnalysisHasher;
+import org.example.mieumonserver.domain.analysis.util.AnalysisSubject;
 import org.example.mieumonserver.domain.chat.dto.request.ChatAskRequest;
 import org.example.mieumonserver.domain.chat.dto.response.ChatAnswerResponse;
 import org.example.mieumonserver.domain.chat.entity.ChatAnswerCache;
@@ -160,9 +161,10 @@ public class ChatQueryService {
                 .toList();
 
         if (analysis == null) {
-            return new ChatPrompt(question, false, null, false, List.of(), List.of(), List.of(), snippets);
+            return new ChatPrompt(null, question, false, null, false, List.of(), List.of(), List.of(), snippets);
         }
         return new ChatPrompt(
+                AnalysisSubject.describe(analysis.childName(), analysis.profileRelation(), analysis.age().childAgeMonths()),
                 question,
                 true,
                 analysis.overallGrade().name(),
@@ -178,7 +180,7 @@ public class ChatQueryService {
         List<String> warnings = new ArrayList<>();
         analysis.cautionFindings().forEach(finding -> warnings.add(finding.ingredientName()));
         analysis.parentCautionFindings()
-                .forEach(finding -> warnings.add(finding.ingredientName() + "(보호자 지정 주의 성분)"));
+                .forEach(finding -> warnings.add(finding.ingredientName() + "(사용자가 직접 지정한 주의 성분)"));
         return warnings;
     }
 

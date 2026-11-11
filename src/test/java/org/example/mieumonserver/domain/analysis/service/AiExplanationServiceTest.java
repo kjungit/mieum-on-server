@@ -1,5 +1,6 @@
 package org.example.mieumonserver.domain.analysis.service;
 
+import org.example.mieumonserver.domain.child.entity.ProfileRelation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -140,7 +141,7 @@ class AiExplanationServiceTest {
         return new AnalysisResponse(
                 "제품",
                 "아이",
-                Severity.GREEN,
+                ProfileRelation.CHILD, Severity.GREEN,
                 false,
                 new AgeAnalysisResponse(12, null, false, List.of()),
                 List.of(),
