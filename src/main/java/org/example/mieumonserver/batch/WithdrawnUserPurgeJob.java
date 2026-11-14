@@ -5,6 +5,7 @@ import java.util.List;
 import org.example.mieumonserver.domain.user.entity.User;
 import org.example.mieumonserver.domain.user.entity.UserStatus;
 import org.example.mieumonserver.domain.user.repository.UserRepository;
+import org.example.mieumonserver.global.alert.AlertNotifier;
 import org.example.mieumonserver.global.storage.ImageStorage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,16 +28,19 @@ public class WithdrawnUserPurgeJob {
     private final UserRepository userRepository;
     private final WithdrawnUserPurger purger;
     private final ImageStorage imageStorage;
+    private final AlertNotifier alertNotifier;
     private final int retentionDays;
 
     public WithdrawnUserPurgeJob(
             UserRepository userRepository,
             WithdrawnUserPurger purger,
             ImageStorage imageStorage,
+            AlertNotifier alertNotifier,
             @Value("${app.data-retention.withdrawn-user-days}") int retentionDays) {
         this.userRepository = userRepository;
         this.purger = purger;
         this.imageStorage = imageStorage;
+        this.alertNotifier = alertNotifier;
         this.retentionDays = retentionDays;
     }
 
@@ -72,6 +76,10 @@ public class WithdrawnUserPurgeJob {
             }
         }
         log.info("보관기간({}일)이 지난 탈퇴 회원 {}/{}명의 개인정보를 파기했습니다.", retentionDays, purged, targets.size());
+        if (purged < targets.size()) {
+            // 개인정보 파기는 법적 의무라 실패를 방치하면 안 된다. 실패한 사용자는 다음 실행에서 다시 대상이 되지만, 계속 실패하면 사람이 봐야 한다.
+            alertNotifier.send("탈퇴 회원 파기 실패", (targets.size() - purged) + "명 파기 실패 (userId는 ERROR 로그 참고)");
+        }
         return purged;
     }
 }

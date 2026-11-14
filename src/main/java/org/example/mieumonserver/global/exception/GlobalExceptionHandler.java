@@ -1,6 +1,8 @@
 package org.example.mieumonserver.global.exception;
 
+import io.sentry.Sentry;
 import lombok.extern.slf4j.Slf4j;
+import org.example.mieumonserver.global.alert.ExternalFailureMonitor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -20,11 +22,22 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private final ExternalFailureMonitor externalFailureMonitor;
+
+    public GlobalExceptionHandler(ExternalFailureMonitor externalFailureMonitor) {
+        this.externalFailureMonitor = externalFailureMonitor;
+    }
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException e) {
         // 5xx(외부 연동 실패 등)는 원인 예외의 스택트레이스까지 남겨야 장애 원인을 찾을 수 있다.
         if (e.getErrorCode().getStatus().is5xxServerError()) {
             log.warn("BusinessException: {}", e.getMessage(), e);
+            // WARN 로그는 Sentry 이벤트가 아니라서 따로 보낸다(DSN이 없으면 no-op). 외부 연동 실패는 급증 감시에도 센다.
+            Sentry.captureException(e);
+            if (e.getErrorCode() == ErrorCode.EXTERNAL_API_ERROR || e.getErrorCode() == ErrorCode.EXTERNAL_API_UNAVAILABLE) {
+                externalFailureMonitor.record(e.getErrorCode(), e.getMessage());
+            }
         } else {
             log.warn("BusinessException: {}", e.getMessage());
         }

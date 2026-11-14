@@ -1,12 +1,14 @@
 package org.example.mieumonserver.global.alert;
 
 import io.sentry.Sentry;
+import java.time.Duration;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
@@ -53,7 +55,12 @@ public class AlertConfig {
     @Bean
     public AlertNotifier alertNotifier(RestClient.Builder restClientBuilder) {
         if (StringUtils.hasText(properties.slackWebhookUrl())) {
-            return new SlackAlertNotifier(restClientBuilder, properties.slackWebhookUrl(), properties.sentryEnvironment());
+            // 알림 전송이 요청·배치를 오래 붙잡으면 안 된다 — 3초 넘으면 포기한다.
+            SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout(Duration.ofSeconds(3));
+            factory.setReadTimeout(Duration.ofSeconds(3));
+            return new SlackAlertNotifier(
+                    restClientBuilder.clone().requestFactory(factory), properties.slackWebhookUrl(), properties.sentryEnvironment());
         }
         log.info("SLACK_WEBHOOK_URL이 없어 알림을 로그로만 남깁니다.");
         return new LoggingAlertNotifier();

@@ -91,3 +91,22 @@
 - **도메인과 HTTPS:** 웹, API, 앱 번들 ID(`com.anonymous.mieumonapp` → 도메인에 맞춰 변경)를 모두 이것에 맞춘다.
 - **이미지 저장소:** 지금은 로컬 디스크(`IMAGE_STORAGE_DIR`)뿐이다. S3 같은 저장소로 옮기면 그 저장소의 접근 키가 추가된다(`ImageStorage` 운영 구현체는 아직 없다).
 - **스토어 계정:** Apple Developer Program(연간 유료), Google Play Console(1회 등록비)
+
+## 7. Sentry · Slack — 오류·장애 알림 (둘 다 무료)
+
+지금은 장애가 나면 사용자 문의로만 알 수 있다. 두 채널을 켜면 코드 변경 없이 알림이 온다(`global/alert`).
+
+### Sentry (예외 추적)
+1. sentry.io 가입 → 무료 Developer 플랜(1인, 월 오류 5,000건 — 이 규모에 충분). 프로젝트 3개: Java(서버), Next.js(웹), React Native(앱).
+2. 각 프로젝트의 **DSN**을 복사해 서버 `SENTRY_DSN`·`SENTRY_ENVIRONMENT=production`, 웹 `NEXT_PUBLIC_SENTRY_DSN`, 앱 `EXPO_PUBLIC_SENTRY_DSN`(EAS 환경변수)에 넣는다.
+3. Sentry → Alerts에서 "새 이슈 발생 시 이메일" 규칙은 기본으로 켜져 있다. Slack 연동(무료)을 붙이면 같은 채널로 온다.
+4. 소스맵 업로드(스택트레이스를 원본 코드로 보기)는 `SENTRY_AUTH_TOKEN`이 필요하다 — 처음엔 없어도 된다.
+
+### Slack Incoming Webhook (배치 실패·외부 연동 실패 급증)
+1. Slack 무료 워크스페이스에 `#mieum-on-alerts` 채널을 만든다.
+2. api.slack.com/apps → Create App → Incoming Webhooks 켜기 → 채널 선택 → 웹훅 URL 복사.
+3. 서버 `SLACK_WEBHOOK_URL`에 넣는다. URL 자체가 비밀이다(아는 사람은 누구나 메시지를 보낼 수 있다).
+
+### 그 밖에 콘솔에서 직접 켤 것
+- OpenAI → Settings → Limits: 월 사용 한도와 이메일 알림. 키가 유출되면 여기서 막힌다.
+- 호스팅의 업타임 체크(`/actuator/health`, 1분 간격)와 CPU·디스크 알림. 없는 호스팅이면 UptimeRobot 무료.

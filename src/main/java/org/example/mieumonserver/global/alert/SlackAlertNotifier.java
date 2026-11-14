@@ -1,11 +1,9 @@
 package org.example.mieumonserver.global.alert;
 
-import java.time.Duration;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -15,16 +13,13 @@ import org.springframework.web.client.RestClient;
 public class SlackAlertNotifier implements AlertNotifier {
 
     private static final Logger log = LoggerFactory.getLogger(SlackAlertNotifier.class);
-    private static final Duration TIMEOUT = Duration.ofSeconds(3);
 
     private final RestClient restClient;
     private final String environment;
 
+    /** 타임아웃은 호출자(AlertConfig)가 builder에 걸어 준다 — 테스트가 MockRestServiceServer를 바인딩한 builder를 그대로 쓸 수 있게. */
     public SlackAlertNotifier(RestClient.Builder builder, String webhookUrl, String environment) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(TIMEOUT);
-        factory.setReadTimeout(TIMEOUT);
-        this.restClient = builder.requestFactory(factory).baseUrl(webhookUrl).build();
+        this.restClient = builder.baseUrl(webhookUrl).build();
         this.environment = environment;
     }
 
