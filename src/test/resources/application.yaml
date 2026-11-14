@@ -1,0 +1,36 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:mieumon;MODE=PostgreSQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+    # 테스트는 설정이 다른 Spring 컨텍스트를 여러 개 캐시해 두고 재사용한다. 컨텍스트마다 기본 풀(10개)을
+    # 잡으면 CI의 PostgreSQL(max_connections 100)이 "too many clients"로 연결을 거부한다.
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 1
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+
+jwt:
+  secret: test-only-jwt-secret-key-not-used-in-production-0123456789
+  access-token-expiration-ms: 3600000
+  refresh-token-expiration-ms: 1209600000
+
+app:
+  storage:
+    local-dir: build/test-uploads
+  oauth:
+    callback-base-url: http://localhost:8080
+    app-redirect-uri: mieumon://oauth-callback
+  batch:
+    # 테스트 중에 배치가 제멋대로 도는 걸 막는다. 배치 로직은 테스트가 직접 호출해서 검증한다.
+    enabled: false
+  data-retention:
+    withdrawn-user-days: 365
+  rate-limit:
+    # 테스트는 같은 IP·사용자로 로그인을 수십 번 한다. 제한 자체는 RateLimitFilterTest가 따로 검증한다.
+    enabled: false

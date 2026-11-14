@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Spring Boot 기본 콘솔 로그에 Sentry 앱렌더를 더한다. SENTRY_DSN이 없으면(AlertConfig가 초기화하지 않으면) 앱렌더는 아무것도 보내지 않는다. -->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <appender name="SENTRY" class="io.sentry.logback.SentryAppender">
+        <!-- ERROR는 이벤트(알림 대상), INFO 이상은 그 이벤트에 붙는 직전 로그(breadcrumb)다. -->
+        <minimumEventLevel>ERROR</minimumEventLevel>
+        <minimumBreadcrumbLevel>INFO</minimumBreadcrumbLevel>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="SENTRY"/>
+    </root>
+</configuration>
