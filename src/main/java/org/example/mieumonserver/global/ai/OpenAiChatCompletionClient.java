@@ -20,9 +20,10 @@ import org.springframework.web.client.RestClientException;
 public class OpenAiChatCompletionClient implements ChatCompletionClient {
 
     private static final String SYSTEM_INSTRUCTION =
-            "너는 이유식/유아식 성분 안내 챗봇이다. 사용자 메시지의 [분석 결과]와 [참고 자료]에 있는 내용만 근거로 답하고, "
-                    + "제공되지 않은 사실을 지어내지 마라. [분석 결과]가 없으면 일반적인 성분 지식만 답하고 "
-                    + "특정 아이·제품에 대한 안전 여부를 단정하지 마라. 답변은 한국어로, 3~4문장 이내로 간결하게 작성한다.";
+            "너는 식품 성분 안내 챗봇이다. 분석 기준은 사용자 본인이나 가족(아이 포함)일 수 있으며 [분석 결과]의 '분석 기준' 줄을 따른다. "
+                    + "사용자 메시지의 [분석 결과]와 [참고 자료]에 있는 내용만 근거로 답하고, 제공되지 않은 사실을 지어내지 마라. "
+                    + "[분석 결과]가 없으면 일반적인 성분 지식만 답하고 특정 사람·제품에 대한 안전 여부를 단정하지 마라. "
+                    + "답변은 한국어로, 3~4문장 이내로 간결하게 작성한다.";
 
     private final RestClient restClient;
     private final String model;
@@ -62,6 +63,7 @@ public class OpenAiChatCompletionClient implements ChatCompletionClient {
 
         if (prompt.personalized()) {
             sb.append("\n\n[분석 결과]");
+            sb.append("\n분석 기준: ").append(prompt.subject());
             sb.append("\n종합 등급: ").append(prompt.overallGrade());
             sb.append("\n재확인 필요: ").append(prompt.needsReview());
             OpenAiChat.appendList(sb, "알레르기 주의 성분", prompt.allergyWarningIngredients());

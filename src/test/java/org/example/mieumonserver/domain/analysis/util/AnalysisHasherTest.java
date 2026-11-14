@@ -1,5 +1,6 @@
 package org.example.mieumonserver.domain.analysis.util;
 
+import org.example.mieumonserver.domain.child.entity.ProfileRelation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -91,7 +92,7 @@ class AnalysisHasherTest {
         return new AnalysisResponse(
                 "제품",
                 "아이",
-                Severity.GREEN,
+                ProfileRelation.CHILD, Severity.GREEN,
                 !needsReview.isEmpty(),
                 age,
                 warnings,
@@ -108,7 +109,7 @@ class AnalysisHasherTest {
         return new AnalysisResponse(
                 base.productName(),
                 base.childName(),
-                base.overallGrade(),
+                ProfileRelation.CHILD, base.overallGrade(),
                 base.needsReview(),
                 base.age(),
                 base.allergyWarnings(),

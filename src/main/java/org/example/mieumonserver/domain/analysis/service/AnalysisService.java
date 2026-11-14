@@ -183,7 +183,7 @@ public class AnalysisService {
         return new AnalysisResponse(
                 product.name(),
                 child.name(),
-                overallGrade,
+                context.child().relation(), overallGrade,
                 !findings.allergyNeedsReview().isEmpty(),
                 age,
                 findings.allergyWarnings(),

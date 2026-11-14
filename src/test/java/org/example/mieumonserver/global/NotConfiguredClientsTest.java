@@ -30,10 +30,10 @@ class NotConfiguredClientsTest {
         NotConfiguredOAuth2Client oauth = new NotConfiguredOAuth2Client("카카오");
         return Stream.of(
                 Arguments.of("AI 설명", (ThrowingCallable) () -> new NotConfiguredAiExplanationClient()
-                        .explain(new AiExplanationPrompt(
+                        .explain(new AiExplanationPrompt("아이 서준(14개월)", 
                                 "제품", "GREEN", false, List.of(), List.of(), List.of(), List.of(), List.of()))),
                 Arguments.of("챗봇", (ThrowingCallable) () -> new NotConfiguredChatCompletionClient()
-                        .answer(new ChatPrompt("질문", false, null, false, List.of(), List.of(), List.of(), List.of()))),
+                        .answer(new ChatPrompt(null, "질문", false, null, false, List.of(), List.of(), List.of(), List.of()))),
                 Arguments.of("임베딩", (ThrowingCallable) () -> new NotConfiguredEmbeddingClient().embed("텍스트")),
                 Arguments.of("OCR", (ThrowingCallable) () -> new NotConfiguredOcrClient()
                         .extractText(new MockMultipartFile("file", "raw.jpg", "image/jpeg", "content".getBytes()))),

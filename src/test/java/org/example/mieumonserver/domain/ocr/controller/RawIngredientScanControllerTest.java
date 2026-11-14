@@ -120,7 +120,7 @@ class RawIngredientScanControllerTest {
         when(imageStorage.upload(any())).thenReturn("/uploads/fake.jpg");
         when(ocrClient.extractText(any())).thenReturn("정제수, 우유, XX농축액");
 
-        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", "fake-image".getBytes());
+        MockMultipartFile image = new MockMultipartFile("image", "raw.jpg", "image/jpeg", new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1});
         MvcTestResult result = mvcTester
                 .post()
                 .uri("/api/ocr/scans")

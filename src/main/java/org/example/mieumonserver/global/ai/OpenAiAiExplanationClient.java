@@ -63,6 +63,7 @@ public class OpenAiAiExplanationClient implements AiExplanationClient {
 
     private String renderPrompt(AiExplanationPrompt prompt) {
         StringBuilder sb = new StringBuilder("[분석 결과]");
+        sb.append("\n분석 기준: ").append(prompt.subject());
         sb.append("\n제품명: ").append(prompt.productName());
         sb.append("\n종합 등급: ").append(prompt.overallGrade());
         sb.append("\n재확인 필요: ").append(prompt.needsReview());

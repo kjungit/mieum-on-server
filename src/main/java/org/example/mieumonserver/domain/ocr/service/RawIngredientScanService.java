@@ -22,6 +22,7 @@ import org.example.mieumonserver.global.common.SliceResponse;
 import org.example.mieumonserver.global.exception.BusinessException;
 import org.example.mieumonserver.global.exception.ErrorCode;
 import org.example.mieumonserver.global.ocr.OcrClient;
+import org.example.mieumonserver.global.storage.ImageFormat;
 import org.example.mieumonserver.global.storage.ImageStorage;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
@@ -167,6 +168,18 @@ public class RawIngredientScanService {
         String contentType = image.getContentType();
         if (contentType == null || !contentType.startsWith("image/")) {
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "이미지 파일만 업로드할 수 있습니다.");
+        }
+        // Content-Type은 클라이언트가 정한 값이다. 실제 바이트가 이미지가 아니면 OCR 비용을 쓰기 전에 거른다.
+        if (ImageFormat.detect(readHeader(image)) == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "지원하지 않는 이미지 형식입니다. (JPEG, PNG, WebP, HEIC)");
+        }
+    }
+
+    private static byte[] readHeader(MultipartFile image) {
+        try (var in = image.getInputStream()) {
+            return in.readNBytes(ImageFormat.HEADER_LENGTH);
+        } catch (java.io.IOException e) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE, "이미지를 읽을 수 없습니다.");
         }
     }
 }

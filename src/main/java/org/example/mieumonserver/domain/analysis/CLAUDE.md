@@ -9,7 +9,7 @@
 ```
 
 - **AI에게 판정을 맡기지 않는다.** 알레르기/연령/영양/주의성분 판정은 전부 `INGREDIENT_RULES` 기반 규칙 평가로 결정한다. AI(외부 LLM 호출)는 이미 결정된 구조화된 결과를 사람이 이해하기 쉬운 문장으로 바꾸는 역할만 한다.
-- 구조화된 분석 결과는 `dto/response/AnalysisResponse`다: `overallGrade`(GREEN/YELLOW/RED), `needsReview`(알레르기 UNKNOWN 존재), `age`(제조사 권장연령 경고 + 성분별 AGE 규칙 finding), `allergyWarnings`/`allergyNeedsReview`, `cautionFindings`(SODIUM/SUGAR/CAFFEINE/ADDITIVE 규칙), `parentCautionFindings`(보호자 지정 주의 성분), `nutritionFindings`(영양 임계치), `nutrition`, `disclaimer`. AI 캐시 키(`AnalysisHasher`)도 이 결과로 만든다.
+- 구조화된 분석 결과는 `dto/response/AnalysisResponse`다: `overallGrade`(GREEN/YELLOW/RED), `needsReview`(알레르기 UNKNOWN 존재), `age`(제조사 권장연령 경고 + 성분별 AGE 규칙 finding), `allergyWarnings`/`allergyNeedsReview`, `cautionFindings`(SODIUM/SUGAR/CAFFEINE/ADDITIVE 규칙), `parentCautionFindings`(사용자가 직접 지정한 주의 성분), `nutritionFindings`(영양 임계치), `nutrition`, `disclaimer`. AI 캐시 키(`AnalysisHasher`)도 이 결과로 만든다.
 - 원재료 촬영 분석 결과는 `ScanAnalysisResponse`다 — 같은 규칙으로 판정하되 제조사 권장연령·영양정보가 없고, 매칭 실패 원재료(`unmatchedTexts`)를 함께 돌려준다.
 
 ## 테이블
@@ -18,9 +18,10 @@
 
 ## 결정된 사항
 
+- **AI 설명·챗봇 프롬프트에는 "누구 기준"을 적는다**: `AnalysisResponse.profileRelation`과 월령으로 `util/AnalysisSubject.describe`가 "사용자 본인(만 35세)"/"아이 서준(14개월)"을 만들고 `AiExplanationPrompt.subject`·`ChatPrompt.subject`로 넘긴다. 없으면 모델이 기본값으로 아이 기준 문장을 쓴다. 해시(`AnalysisHasher`)에는 넣지 않는다 — 같은 제품·같은 판정이면 설명도 같다.
 - **AI 캐시 키** (`.docs/mieum_on_기획서_v1.md` §11.1 이슈#9): `analysis_hash` = `product_id` + 구조화된 분석 결과 조합의 해시. 같은 제품이라도 아이의 알레르기/연령 조건이 달라 분석 결과 조합이 다르면 별도 캐시 항목이 된다. AI를 호출하기 전에 항상 이 캐시를 먼저 조회하고, 있으면 재사용한다 (기획서 원칙: "AI 결과는 저장/재사용해 불필요한 API 비용을 줄인다").
 - **면책 문구**: 분석 결과를 사용자에게 보여줄 때는 짧은 면책 문구를 함께 노출한다. 정식 문구는 `.docs/mieum_on_기획서_v1.md` §11.4 초안을 따르되, 법률 검토 전 문구이므로 하드코딩된 상수로 관리해 나중에 한 곳에서 바꿀 수 있게 한다.
-- **영양 분석** (기능정의서 v2 §6.3): 나트륨/당류는 `INGREDIENT_RULES`가 아니라 `domain/ingredient`의 `NUTRITION_THRESHOLDS`로 판정한다 — 판정 근거가 원재료 목록이 아니라 제품의 `NUTRITIONS` 수치이기 때문이다. 평가는 `util/NutritionEvaluator`가 맡고, 결과(`AnalysisResponse.nutritionFindings`)는 다른 finding과 똑같이 `overallGrade` 계산에 들어간다. **임계치의 분모(`basis`)가 제품 영양정보의 기준과 맞지 않으면 비교하지 않고 건너뛴다** — 100g당 값과 1회 제공량당 값을 섞어 비교하면 틀린 판정이 나온다. 그래서 `nutritionFindings`가 비어 있다는 것만으로는 "기준 이하"인지 "비교하지 못했다"(값 없음·분모 불일치·열량 0·월령에 맞는 임계치 없음)인지 알 수 없다. **`evaluatedNutrients`**(실제로 임계치와 비교한 영양소)를 함께 내려주고, 화면은 여기 있는 영양소만 "기준 이하"라고 말한다(`NutritionEvaluator.evaluatedNutrients`, `evaluate`와 같은 적용·측정 규칙).
+- **영양 분석** (기능정의서 v2 §6.3): 나트륨/당류는 `INGREDIENT_RULES`가 아니라 `domain/ingredient`의 `NUTRITION_THRESHOLDS`로 판정한다 — 판정 근거가 원재료 목록이 아니라 제품의 `NUTRITIONS` 수치이기 때문이다. 평가는 `util/NutritionEvaluator`가 맡고, 결과(`AnalysisResponse.nutritionFindings`)는 다른 finding과 똑같이 `overallGrade` 계산에 들어간다. **임계치의 분모(`basis`)가 제품 영양정보의 기준과 맞지 않으면 비교하지 않고 건너뛴다** — 100g당 값과 1회 제공량당 값을 섞어 비교하면 틀린 판정이 나온다. 단, 푸드QR 제품의 `PER_TOTAL`(총 내용량당) 표기는 총 내용량이 g/ml면 `값 × 100 / 총 내용량`으로 100g당으로 환산해 `PER_100G` 임계치와 비교한다 — 환산하지 않으면 36개월 이상(성인 포함) 임계치가 푸드QR 제품에 한 건도 걸리지 않는다. `PER_SERVING`은 1회 제공량을 몰라 환산하지 않는다. 그래서 `nutritionFindings`가 비어 있다는 것만으로는 "기준 이하"인지 "비교하지 못했다"(값 없음·분모 불일치·열량 0·월령에 맞는 임계치 없음)인지 알 수 없다. **`evaluatedNutrients`**(실제로 임계치와 비교한 영양소)를 함께 내려주고, 화면은 여기 있는 영양소만 "기준 이하"라고 말한다(`NutritionEvaluator.evaluatedNutrients`, `evaluate`와 같은 적용·측정 규칙).
 - **알레르기 판정 기준**: "제품(또는 스캔)에 든 성분 ∩ 아이가 HAS/UNKNOWN으로 등록한 성분"이다. `INGREDIENT_RULES`의 ALLERGY 규칙은 **근거 문서를 붙이는 데만** 쓴다 — 규칙 있는 성분만 보면 법정 알레르기 유발 성분 밖의 성분(예: 특정 과일)에 보호자가 알레르기를 등록해도 경고가 누락된다. 규칙이 없으면 근거 없이 경고한다.
 - **보호자 지정 주의 성분** (기능정의서 v2 §4.3, §6.4): `CHILD_CAUTION_INGREDIENTS`에 등록된 성분이 들어 있으면 `parentCautionFindings`에 넣고 종합등급을 **최소 YELLOW**로 올린다. 근거 문서가 없는 보호자 판단이라 RED로는 올리지 않는다. AI 설명·챗봇 프롬프트에는 "(보호자 지정 주의 성분)" 표시를 붙여 넘긴다.
 - **원재료 촬영 분석** (기능정의서 v2 §8, `GET /api/analysis/scans/{scanId}?childId=`): 본인 스캔만 분석할 수 있고(`RawIngredientScanService.getScan`이 소유권 확인), 스캔을 찍을 때 고른 아이와 다른 아이 기준으로도 분석할 수 있다. 매칭된 원재료로 판정하고, **매칭 실패 원재료가 하나라도 있거나, OCR이 원재료를 하나도 분리하지 못했으면 `needsReview=true`** — 판정하지 못한 원재료에 알레르기 유발 성분이 있을 수 있다(기획서 v1 §11.1 이슈#5). 판정할 원재료가 없다는 건 "안전"이 아니라 "확인 못 함"이다.

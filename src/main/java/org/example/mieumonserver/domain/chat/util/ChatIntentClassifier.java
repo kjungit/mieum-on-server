@@ -8,7 +8,9 @@ import org.example.mieumonserver.domain.chat.entity.ChatIntent;
  * 설명만 한다는 원칙(domain/analysis/CLAUDE.md)을 라우팅 단계에도 적용한 것 — "개인화 답변이
  * 필요한가"라는 판단조차 LLM에 맡기지 않는다.
  *
- * <p>개인화 키워드가 있어도 아이/제품 컨텍스트(childId, productId)가 없으면 NEEDS_CONTEXT로
+ * <p>"먹여도"(아이)뿐 아니라 "먹어도"(본인)도 개인화 신호다 — 대상이 본인·가족으로 넓어졌다.
+ *
+ * <p>개인화 키워드가 있어도 프로필/제품 컨텍스트(childId, productId)가 없으면 NEEDS_CONTEXT로
  * 분류해 LLM을 호출하지 않고 안내 문구만 돌려준다 — 비용과 응답 속도 둘 다를 아낀다.
  */
 public final class ChatIntentClassifier {
@@ -18,6 +20,8 @@ public final class ChatIntentClassifier {
             "우리아이",
             "우리 애",
             "먹여도",
+            "먹어도",
+            "먹을 수 있",
             "줘도",
             "괜찮을까",
             "괜찮아",

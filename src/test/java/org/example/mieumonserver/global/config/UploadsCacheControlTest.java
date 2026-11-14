@@ -32,7 +32,9 @@ class UploadsCacheControlTest {
             assertThat(mvc.get().uri("/uploads/cache-control-test.txt"))
                     .hasStatus(HttpStatus.OK)
                     .headers()
-                    .hasValue(HttpHeaders.CACHE_CONTROL, "max-age=31536000, public, immutable");
+                    .hasValue(HttpHeaders.CACHE_CONTROL, "max-age=31536000, public, immutable")
+                    // 확장자로 Content-Type이 정해지는 정적 파일이라 브라우저 스니핑을 막는다(Spring Security 기본 헤더).
+                    .hasValue("X-Content-Type-Options", "nosniff");
         } finally {
             Files.deleteIfExists(file);
         }

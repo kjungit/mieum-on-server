@@ -8,6 +8,8 @@ import java.util.List;
  * 변환해서 넘긴다. personalized가 아니면 분석 관련 필드는 전부 비워둔다.
  */
 public record ChatPrompt(
+        /** personalized일 때 누구 기준의 분석인지. 아니면 null. */
+        String subject,
         String question,
         boolean personalized,
         String overallGrade,

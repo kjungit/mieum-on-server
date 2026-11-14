@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.example.mieumonserver.global.exception.BusinessException;
+import org.example.mieumonserver.global.exception.ErrorCode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
@@ -25,7 +26,7 @@ class LocalFileImageStorageTest {
     @Test
     void 업로드하면_uploads_경로로_시작하는_URL을_반환한다() {
         LocalFileImageStorage imageStorage = new LocalFileImageStorage(tempDir.toString());
-        MockMultipartFile file = new MockMultipartFile("file", "raw.jpg", "image/jpeg", "content".getBytes());
+        MockMultipartFile file = new MockMultipartFile("file", "raw.jpg", "image/jpeg", new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1});
 
         String url = imageStorage.upload(file);
 
@@ -35,7 +36,7 @@ class LocalFileImageStorageTest {
     @Test
     void 업로드한_파일이_실제로_디스크에_생성된다() {
         LocalFileImageStorage imageStorage = new LocalFileImageStorage(tempDir.toString());
-        MockMultipartFile file = new MockMultipartFile("file", "raw.png", "image/png", "content".getBytes());
+        MockMultipartFile file = new MockMultipartFile("file", "raw.png", "image/png", new byte[] {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D});
 
         String url = imageStorage.upload(file);
 
@@ -44,21 +45,32 @@ class LocalFileImageStorageTest {
     }
 
     @Test
-    void 확장자가_없는_파일도_업로드된다() {
+    void 확장자는_파일명이_아니라_실제_바이트로_정한다() {
+        // JPEG 바이트를 .html 이름으로 올려도 .jpg로 저장된다 — 파일명을 믿으면 /uploads/**에서 text/html로 서빙될 수 있다.
         LocalFileImageStorage imageStorage = new LocalFileImageStorage(tempDir.toString());
-        MockMultipartFile file = new MockMultipartFile("file", "noextension", "application/octet-stream", "content".getBytes());
+        MockMultipartFile file = new MockMultipartFile("file", "evil.html", "image/png", new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1});
 
         String url = imageStorage.upload(file);
 
-        assertThat(url).startsWith("/uploads/");
-        assertThat(url).doesNotContain(".");
+        assertThat(url).endsWith(".jpg");
+    }
+
+    @Test
+    void 이미지_시그니처가_아니면_저장하지_않는다() {
+        LocalFileImageStorage imageStorage = new LocalFileImageStorage(tempDir.toString());
+        MockMultipartFile file = new MockMultipartFile("file", "noextension", "application/octet-stream", "content".getBytes());
+
+        assertThatThrownBy(() -> imageStorage.upload(file))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_INPUT_VALUE);
     }
 
     @Test
     void 파일_저장에_실패하면_예외를_던진다() throws IOException {
         LocalFileImageStorage imageStorage = new LocalFileImageStorage(tempDir.toString());
         MultipartFile file = mock(MultipartFile.class);
-        when(file.getOriginalFilename()).thenReturn("raw.jpg");
+        when(file.getInputStream()).thenReturn(new java.io.ByteArrayInputStream(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1}));
         doThrow(new IOException("disk full")).when(file).transferTo(any(Path.class));
 
         assertThatThrownBy(() -> imageStorage.upload(file)).isInstanceOf(BusinessException.class);
