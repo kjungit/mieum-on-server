@@ -63,6 +63,15 @@ app:
     withdrawn-user-days: ${APP_WITHDRAWN_USER_RETENTION_DAYS:365}
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://10.0.2.2:3000}
+  alert:
+    # 오류·장애 알림(global/alert). 둘 다 비어 있으면 로그에만 남는다 — 로컬·테스트는 그 상태로 둔다.
+    sentry-dsn: ${SENTRY_DSN:}
+    sentry-environment: ${SENTRY_ENVIRONMENT:local}
+    slack-webhook-url: ${SLACK_WEBHOOK_URL:}
+    # 같은 외부 연동 실패가 window 안에 threshold번 이상이면 Slack으로 한 번 알리고 cooldown 동안 다시 알리지 않는다.
+    external-failure-threshold: 5
+    external-failure-window-minutes: 5
+    external-failure-cooldown-minutes: 10
   rate-limit:
     # 분당 허용 횟수. 외부 API 비용이 드는 경로는 사용자별, 로그인·가입은 IP별(global/ratelimit). 인스턴스 1대 전제.
     enabled: ${APP_RATE_LIMIT_ENABLED:true}

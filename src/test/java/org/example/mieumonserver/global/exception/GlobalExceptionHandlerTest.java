@@ -2,6 +2,11 @@ package org.example.mieumonserver.global.exception;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
+import java.util.List;
+import org.example.mieumonserver.global.alert.AlertNotifier;
+import org.example.mieumonserver.global.alert.AlertProperties;
+import org.example.mieumonserver.global.alert.ExternalFailureMonitor;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,7 +19,29 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 class GlobalExceptionHandlerTest {
 
-    private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
+    private final RecordingNotifier notifier = new RecordingNotifier();
+    private final GlobalExceptionHandler handler = new GlobalExceptionHandler(
+            new ExternalFailureMonitor(notifier, new AlertProperties("", "test", "", 2, 5, 10)));
+
+    static class RecordingNotifier implements AlertNotifier {
+        final List<String> titles = new ArrayList<>();
+
+        @Override
+        public void send(String title, String detail) {
+            titles.add(title);
+        }
+    }
+
+    @Test
+    void 외부_연동_실패가_임계치만큼_반복되면_알림을_보낸다() {
+        BusinessException failure = new BusinessException(ErrorCode.EXTERNAL_API_UNAVAILABLE, "푸드QR 조회에 실패했습니다.");
+
+        handler.handleBusinessException(failure);
+        assertThat(notifier.titles).isEmpty();
+        handler.handleBusinessException(failure);
+
+        assertThat(notifier.titles).containsExactly("외부 연동 실패 급증");
+    }
 
     @Test
     void 업로드_용량_초과는_500이_아니라_413이다() {
